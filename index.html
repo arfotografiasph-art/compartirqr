@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapQR — Comparte y Descarga Fotos al Instante</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QRCode.js para generación de códigos QR nítidos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- JSZip para descarga múltiple en archivo ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        dark: {
+                            950: '#09090b',
+                            900: '#121215',
+                            800: '#1c1c21',
+                            700: '#27272e',
+                        },
+                        accent: {
+                            500: '#6366f1',
+                            400: '#818cf8',
+                            600: '#4f46e5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #09090b;
+            color: #f4f4f5;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        /* Animaciones sutiles */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Contenedor QR blanco con bordes redondeados para lectura perfecta */
+        #qrcode-container img, #qrcode-container canvas {
+            margin: 0 auto;
+            border-radius: 12px;
+        }
+        /* Scrollbar minimalista */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #09090b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272e;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+
+    <!-- ==================== VISTA MÓVIL DE DESCARGA (Cuando se escanea el QR) ==================== -->
+    <div id="mobile-receiver-view" class="hidden min-h-screen flex-col items-center justify-between p-4 sm:p-6 max-w-lg mx-auto w-full animate-fade-in">
+        <header class="w-full flex items-center justify-between py-3 border-b border-zinc-800/80">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="qr-code" class="w-5 h-5 text-white"></i>
+                </div>
+                <span class="font-semibold text-lg tracking-tight text-white">SnapQR</span>
+            </div>
+            <span id="mobile-photo-count" class="text-xs font-medium px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700/60">
+                Cargando...
+            </span>
+        </header>
+
+        <main class="w-full my-6 flex-1 flex flex-col items-center justify-center">
+            <!-- Estado de carga en móvil -->
+            <div id="mobile-loading" class="flex flex-col items-center justify-center py-16 text-center">
+                <div class="w-12 h-12 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mb-4"></div>
+                <p class="text-zinc-300 font-medium">Preparando tus fotos en alta calidad...</p>
+                <p class="text-zinc-500 text-sm mt-1">Sin marcas de agua ni compresión extra</p>
+            </div>
+
+            <!-- Error en móvil -->
+            <div id="mobile-error" class="hidden flex-col items-center text-center py-12 px-4 bg-zinc-900/60 border border-zinc-800 rounded-2xl w-full">
+                <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mb-3">
+                    <i data-lucide="alert-circle" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-lg font-semibold text-white">Enlace no encontrado o expirado</h2>
+                <p id="mobile-error-msg" class="text-sm text-zinc-400 mt-1">Verifica que hayas escaneado el código QR completo.</p>
+                <button onclick="window.location.href = window.location.pathname" class="mt-6 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-medium rounded-xl transition">
+                    Subir mis propias fotos
+                </button>
+            </div>
+
+            <!-- Galería lista para descargar en el celular -->
+            <div id="mobile-gallery-wrapper" class="hidden w-full space-y-5">
+                <div class="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4 flex items-start gap-3">
+                    <i data-lucide="smartphone" class="w-5 h-5 text-indigo-400 shrink-0 mt-0.5"></i>
+                    <div class="text-xs text-zinc-300 leading-relaxed">
+                        <strong class="text-white block mb-0.5">Tip para iPhone y Android:</strong>
+                        Toca <strong>"Guardar Foto"</strong> o mantén presionada la imagen y elige <em>"Guardar en Fotos"</em> para enviarla directo a tu galería.
+                    </div>
+                </div>
+
+                <div id="mobile-photos-list" class="space-y-6">
+                    <!-- Las fotos recibidas se inyectan aquí -->
+                </div>
+
+                <div id="mobile-zip-container" class="hidden pt-2">
+                    <button id="mobile-download-all-btn" class="w-full py-3.5 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2.5 transition">
+                        <i data-lucide="archive" class="w-5 h-5"></i>
+                        <span>Descargar todas en ZIP</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <footer class="w-full py-4 text-center border-t border-zinc-800/60">
+            <button onclick="window.location.href = window.location.pathname" class="text-xs text-zinc-500 hover:text-zinc-300 transition">
+                Crear mi propio QR de fotos con SnapQR →
+            </button>
+        </footer>
+    </div>
+
+    <!-- ==================== VISTA PRINCIPAL DE ESCRITORIO / SUBIDA ==================== -->
+    <div id="main-uploader-view" class="flex-1 flex flex-col max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Barra superior -->
+        <header class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-zinc-800/80">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                    <i data-lucide="qr-code" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        SnapQR
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Nube Instantánea</span>
+                    </h1>
+                    <p class="text-xs text-zinc-400">Sube tus fotos, selecciona las que quieras y descárgalas en tu móvil con un QR</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <div id="cloud-status-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-400">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="cloud-status-dot"></span>
+                    <span id="cloud-status-text">Conectando nube...</span>
+                </div>
+                <button id="download-html-btn" title="Guardar como index.html para subir a GitHub Pages o Netlify" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition">
+                    <i data-lucide="file-code" class="w-4 h-4"></i>
+                    <span>Descargar HTML</span>
+                </button>
+                <button id="clear-all-btn" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 text-xs font-medium transition">
+                    <i data-lucide="trash-2" class="w-4 h-4 text-zinc-400"></i>
+                    <span>Limpiar todo</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Zona de Arrastrar y Soltar (Dropzone) -->
+        <section class="mt-6">
+            <div id="dropzone" tabindex="0" role="button" aria-label="Subir fotos" class="group relative border-2 border-dashed border-zinc-800 hover:border-indigo-500/70 bg-zinc-900/40 hover:bg-zinc-900/80 rounded-3xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-200">
+                <input type="file" id="file-input" accept="image/*" multiple class="hidden">
+                
+                <div class="max-w-md mx-auto flex flex-col items-center">
+                    <div class="w-14 h-14 rounded-2xl bg-zinc-800/90 group-hover:bg-indigo-500/20 group-hover:scale-105 text-zinc-300 group-hover:text-indigo-400 flex items-center justify-center mb-4 transition-all duration-200 shadow-inner">
+                        <i data-lucide="image-plus" class="w-7 h-7"></i>
+                    </div>
+                    <h2 class="text-base sm:text-lg font-semibold text-white">
+                        Arrastra tus fotos aquí o <span class="text-indigo-400 underline decoration-indigo-400/40 underline-offset-4">explora tus archivos</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-zinc-400 mt-1.5">
+                        Soporta JPG, PNG, WEBP y HEIC • Selección múltiple permitida
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Barra de herramientas de selección -->
+        <section id="gallery-toolbar" class="hidden mt-8 mb-4 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 backdrop-blur-md border border-zinc-800/90 px-4 py-3 rounded-2xl animate-fade-in">
+            <div class="flex items-center gap-3">
+                <button id="toggle-select-all-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition">
+                    <i data-lucide="check-square" class="w-4 h-4 text-indigo-400"></i>
+                    <span id="select-all-label">Seleccionar todas</span>
+                </button>
+                <span class="text-xs sm:text-sm text-zinc-400">
+                    <strong id="selected-count" class="text-white font-semibold">0</strong> de <span id="total-count">0</span> seleccionadas
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs text-zinc-500">
+                <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i>
+                <span>Haz clic en las fotos para marcarlas</span>
+            </div>
+        </section>
+
+        <!-- Cuadrícula de Fotos (Galería) -->
+        <section id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 pb-28">
+            <!-- Las tarjetas de fotos se generan dinámicamente aquí -->
+        </section>
+
+        <!-- Estado vacío inicial -->
+        <div id="empty-state" class="flex-1 flex flex-col items-center justify-center py-12 text-center opacity-75">
+            <div class="flex items-center gap-3 text-zinc-600 mb-3">
+                <i data-lucide="camera" class="w-6 h-6"></i>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                <i data-lucide="qr-code" class="w-6 h-6"></i>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                <i data-lucide="smartphone" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm text-zinc-400 max-w-sm">
+                Sube una o varias fotos arriba. Luego selecciona las que quieras pasar a tu teléfono y genera tu código QR.
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== BARRA FLOTANTE DE ACCIONES (Cuando hay selección) ==================== -->
+    <div id="floating-action-bar" class="fixed bottom-5 inset-x-0 z-30 px-4 pointer-events-none translate-y-28 opacity-0 transition-all duration-300">
+        <div class="max-w-2xl mx-auto bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/80 shadow-2xl shadow-black/80 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-sm" id="floating-badge">
+                    0
+                </div>
+                <div class="text-xs sm:text-sm">
+                    <p class="font-medium text-white leading-tight">Fotos listas</p>
+                    <p class="text-[11px] text-zinc-400" id="floating-size-est">Listas para transferir</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
+                <!-- Botón descarga directa en este dispositivo -->
+                <button id="direct-download-btn" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-200 text-xs sm:text-sm font-medium border border-zinc-700/70 flex items-center gap-2 transition">
+                    <i data-lucide="download" class="w-4 h-4 text-zinc-300"></i>
+                    <span id="direct-download-text">Descargar aquí</span>
+                </button>
+
+                <!-- Botón principal: Generar Código QR -->
+                <button id="generate-qr-btn" class="px-4 sm:px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition">
+                    <i data-lucide="qr-code" class="w-4 h-4"></i>
+                    <span>Generar QR de descarga</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL DEL CÓDIGO QR ==================== -->
+    <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative">
+            <!-- Botón cerrar -->
+            <button id="close-qr-modal-btn" aria-label="Cerrar modal" class="absolute top-5 right-5 w-9 h-9 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center transition">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <div class="text-center">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-xs font-medium mb-3">
+                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                    <span>Escanea con la cámara de tu celular</span>
+                </div>
+                <h3 class="text-xl font-bold text-white" id="modal-title">Descarga en tu móvil</h3>
+                <p class="text-xs text-zinc-400 mt-1" id="modal-subtitle">
+                    Apunta la cámara de tu iPhone o Android al código QR para abrir y guardar tus fotos.
+                </p>
+            </div>
+
+            <!-- Área central del QR / Estado de subida -->
+            <div class="my-6 flex flex-col items-center justify-center">
+                <!-- Estado subiendo a la nube -->
+                <div id="qr-uploading-state" class="w-60 h-60 rounded-2xl bg-zinc-950/80 border border-zinc-800 flex flex-col items-center justify-center p-6 text-center">
+                    <div class="w-10 h-10 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mb-3"></div>
+                    <p class="text-sm font-medium text-white" id="qr-upload-status-text">Optimizando y subiendo...</p>
+                    <p class="text-xs text-zinc-500 mt-1" id="qr-upload-progress">Preparando enlace seguro</p>
+                </div>
+
+                <!-- Código QR generado -->
+                <div id="qr-ready-state" class="hidden flex-col items-center">
+                    <div class="p-4 bg-white rounded-2xl shadow-xl shadow-black/40">
+                        <div id="qrcode-container"></div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-2 text-xs text-emerald-400 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span id="qr-badge-info">Listo para escanear</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles inferiores del Modal -->
+            <div id="qr-modal-actions" class="hidden space-y-2.5">
+                <!-- Aviso informativo sobre URL pública -->
+                <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200/90 leading-relaxed flex items-start gap-2">
+                    <i data-lucide="globe" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+                    <div>
+                        Para escanear desde un teléfono externo, abre esta web desde una URL pública (como <strong>GitHub Pages</strong> o <strong>Netlify</strong> usando el botón <em>"Descargar HTML"</em> arriba).
+                    </div>
+                </div>
+
+                <!-- Copiar enlace directo -->
+                <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-xl p-1.5 pl-3">
+                    <input type="text" id="share-url-input" readonly class="bg-transparent text-xs text-zinc-400 w-full outline-none truncate" value="">
+                    <button id="copy-link-btn" class="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <span id="copy-btn-text">Copiar</span>
+                    </button>
+                </div>
+
+                <!-- Botón para probar la vista móvil de descarga aquí mismo -->
+                <button id="open-preview-here-btn" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 text-xs font-semibold border border-indigo-500/30 flex items-center justify-center gap-2 transition">
+                    <i data-lucide="external-link" class="w-4 h-4"></i>
+                    <span>Abrir vista de descarga aquí</span>
+                </button>
+
+                <!-- Descargar también en este equipo -->
+                <button id="modal-direct-download-btn" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/60 flex items-center justify-center gap-2 transition">
+                    <i data-lucide="download" class="w-4 h-4 text-zinc-400"></i>
+                    <span>Descargar ahora en este dispositivo</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== NOTIFICACIÓN TOAST PERSONALIZADA ==================== -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Inicializar iconos Lucide
+        lucide.createIcons();
+
+        //Variables globales de entorno Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'snapqr-default-app';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let firebaseReady = false;
+
+        // Estado de la aplicación en memoria
+        let photos = []; // { id, name, size, originalDataUrl, previewUrl, selected, file }
+        let currentBatchPhotos = []; // Fotos en el modal o en la vista móvil
+
+        // Elementos del DOM
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+        const galleryGrid = document.getElementById('gallery-grid');
+        const galleryToolbar = document.getElementById('gallery-toolbar');
+        const emptyState = document.getElementById('empty-state');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const toggleSelectAllBtn = document.getElementById('toggle-select-all-btn');
+        const selectAllLabel = document.getElementById('select-all-label');
+        const selectedCountEl = document.getElementById('selected-count');
+        const totalCountEl = document.getElementById('total-count');
+        const floatingActionBar = document.getElementById('floating-action-bar');
+        const floatingBadge = document.getElementById('floating-badge');
+        const floatingSizeEst = document.getElementById('floating-size-est');
+        const directDownloadBtn = document.getElementById('direct-download-btn');
+        const directDownloadText = document.getElementById('direct-download-text');
+        const generateQrBtn = document.getElementById('generate-qr-btn');
+
+        // Modal QR
+        const qrModal = document.getElementById('qr-modal');
+        const closeQrModalBtn = document.getElementById('close-qr-modal-btn');
+        const qrUploadingState = document.getElementById('qr-uploading-state');
+        const qrUploadStatusText = document.getElementById('qr-upload-status-text');
+        const qrUploadProgress = document.getElementById('qr-upload-progress');
+        const qrReadyState = document.getElementById('qr-ready-state');
+        const qrcodeContainer = document.getElementById('qrcode-container');
+        const qrBadgeInfo = document.getElementById('qr-badge-info');
+        const qrModalActions = document.getElementById('qr-modal-actions');
+        const shareUrlInput = document.getElementById('share-url-input');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const copyBtnText = document.getElementById('copy-btn-text');
+        const modalDirectDownloadBtn = document.getElementById('modal-direct-download-btn');
+        const openPreviewHereBtn = document.getElementById('open-preview-here-btn');
+        const downloadHtmlBtn = document.getElementById('download-html-btn');
+
+        let currentDownloadUrl = '';
+
+        // ==================== INICIALIZACIÓN DE FIREBASE ====================
+        async function initCloudServices() {
+            const statusDot = document.getElementById('cloud-status-dot');
+            const statusText = document.getElementById('cloud-status-text');
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    currentUser = auth.currentUser;
+                    firebaseReady = true;
+
+                    if (statusDot && statusText) {
+                        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                        statusText.textContent = 'Nube QR activa';
+                    }
+                } else {
+                    throw new Error("Sin configuración de nube");
+                }
+            } catch (err) {
+                console.warn("Modo local activo (sin nube):", err);
+                firebaseReady = false;
+                if (statusDot && statusText) {
+                    statusDot.className = 'w-2 h-2 rounded-full bg-indigo-400';
+                    statusText.textContent = 'Modo directo local';
+                }
+            }
+        }
+
+        // ==================== DETECCIÓN DE MODO RECEPTOR (ESCANEO DE QR) ====================
+        async function checkIncomingQrSession() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionId = urlParams.get('session') || urlParams.get('b');
+
+            if (!sessionId) return false;
+
+            // Cambiar a interfaz móvil de descarga
+            document.getElementById('main-uploader-view').classList.add('hidden');
+            const mobileView = document.getElementById('mobile-receiver-view');
+            mobileView.classList.remove('hidden');
+            mobileView.classList.add('flex');
+
+            await initCloudServices();
+
+            const mobileLoading = document.getElementById('mobile-loading');
+            const mobileError = document.getElementById('mobile-error');
+            const mobileGalleryWrapper = document.getElementById('mobile-gallery-wrapper');
+            const mobilePhotosList = document.getElementById('mobile-photos-list');
+            const mobilePhotoCount = document.getElementById('mobile-photo-count');
+            const mobileZipContainer = document.getElementById('mobile-zip-container');
+
+            try {
+                if (!firebaseReady || !db || !currentUser) {
+                    throw new Error("No se pudo conectar con el servidor de descarga.");
+                }
+
+                // Leer la sesión pública desde Firestore: /artifacts/{appId}/public/data/qr_sessions/{sessionId}
+                const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'qr_sessions', sessionId);
+                const snap = await getDoc(sessionRef);
+
+                if (!snap.exists()) {
+                    throw new Error("Este código QR ya no está disponible o el enlace es incorrecto.");
+                }
+
+                const data = snap.data();
+                const receivedPhotos = data.photos || [];
+
+                if (receivedPhotos.length === 0) {
+                    throw new Error("La sesión no contiene imágenes.");
+                }
+
+                currentBatchPhotos = receivedPhotos.map((p, idx) => ({
+                    id: `mob-${idx}`,
+                    name: p.name || `foto_${idx + 1}.jpg`,
+                    dataUrl: p.dataUrl
+                }));
+
+                mobileLoading.classList.add('hidden');
+                mobileGalleryWrapper.classList.remove('hidden');
+                mobilePhotoCount.textContent = `${currentBatchPhotos.length} ${currentBatchPhotos.length === 1 ? 'foto' : 'fotos'}`;
+
+                // Renderizar cada foto con botón grande directo de guardar
+                mobilePhotosList.innerHTML = '';
+                currentBatchPhotos.forEach((photo, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden shadow-xl';
+                    card.innerHTML = `
+                        <div class="relative bg-zinc-950 flex items-center justify-center max-h-[65vh] overflow-hidden">
+                            <img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}" class="w-full h-auto object-contain max-h-[65vh]">
+                        </div>
+                        <div class="p-4 space-y-3 bg-zinc-900">
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-white truncate">${escapeHtml(photo.name)}</p>
+                                <p class="text-xs text-zinc-500">Imagen ${index + 1} de ${currentBatchPhotos.length}</p>
+                            </div>
+                            <button data-index="${index}" class="mobile-single-save-btn w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition">
+                                <i data-lucide="download" class="w-5 h-5"></i>
+                                <span>Guardar en Galería</span>
+                            </button>
+                        </div>
+                    `;
+                    mobilePhotosList.appendChild(card);
+                });
+
+                lucide.createIcons();
+
+                // Eventos botones individuales móviles
+                document.querySelectorAll('.mobile-single-save-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const idx = parseInt(e.currentTarget.getAttribute('data-index'));
+                        const item = currentBatchPhotos[idx];
+                        if (item) triggerSingleDownload(item.dataUrl, item.name);
+                    });
+                });
+
+                // Si hay más de 1 foto, mostrar descarga ZIP
+                if (currentBatchPhotos.length > 1) {
+                    mobileZipContainer.classList.remove('hidden');
+                    document.getElementById('mobile-download-all-btn').addEventListener('click', () => {
+                        downloadPhotosAsZip(currentBatchPhotos);
+                    });
+                }
+
+            } catch (error) {
+                console.error("Error cargando sesión QR:", error);
+                mobileLoading.classList.add('hidden');
+                mobileError.classList.remove('hidden');
+                mobileError.classList.add('flex');
+                mobilePhotoCount.textContent = 'Error';
+                document.getElementById('mobile-error-msg').textContent = error.message || "Error al recuperar las fotos.";
+            }
+
+            return true;
+        }
+
+        // ==================== UTILIDADES DE NOTIFICACIÓN Y FORMATO ====================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-zinc-900 border-emerald-500/40 text-emerald-300',
+                error: 'bg-zinc-900 border-red-500/40 text-red-300',
+                info: 'bg-zinc-900 border-indigo-500/40 text-zinc-200'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-2xl text-xs sm:text-sm font-medium animate-fade-in ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        // ==================== PROCESAMIENTO DE ARCHIVOS SUBIDOS ====================
+        async function handleFiles(fileList) {
+            const validFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+            
+            if (validFiles.length === 0) {
+                showToast('Por favor selecciona archivos de imagen válidos.', 'error');
+                return;
+            }
+
+            let addedCount = 0;
+
+            for (const file of validFiles) {
+                try {
+                    const dataUrl = await readFileAsDataURL(file);
+                    const id = 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+                    
+                    photos.push({
+                        id,
+                        name: file.name,
+                        size: file.size,
+                        dataUrl,
+                        selected: true, // Se seleccionan automáticamente al subir para agilizar el flujo
+                        file
+                    });
+                    addedCount++;
+                } catch (e) {
+                    console.error("Error leyendo archivo:", file.name, e);
+                }
+            }
+
+            if (addedCount > 0) {
+                renderGallery();
+                showToast(`${addedCount} ${addedCount === 1 ? 'foto añadida' : 'fotos añadidas'}`, 'success');
+            }
+        }
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // Optimiza una imagen para transferencia rápida por nube (manteniendo excelente calidad HD)
+        function optimizeImageForCloud(dataUrl, maxDimension = 1600, quality = 0.82) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    let { width, height } = img;
+                    if (width > maxDimension || height > maxDimension) {
+                        if (width > height) {
+                            height = Math.round((height * maxDimension) / width);
+                            width = maxDimension;
+                        } else {
+                            width = Math.round((width * maxDimension) / height);
+                            height = maxDimension;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
+        // ==================== RENDERIZADO DE GALERÍA Y SELECCIÓN ====================
+        function renderGallery() {
+            const hasPhotos = photos.length > 0;
+            
+            emptyState.classList.toggle('hidden', hasPhotos);
+            galleryToolbar.classList.toggle('hidden', !hasPhotos);
+            clearAllBtn.classList.toggle('hidden', !hasPhotos);
+            clearAllBtn.classList.toggle('flex', hasPhotos);
+
+            galleryGrid.innerHTML = '';
+
+            photos.forEach((photo) => {
+                const card = document.createElement('div');
+                card.className = `group relative aspect-square rounded-2xl overflow-hidden bg-zinc-900 border-2 cursor-pointer transition-all duration-200 select-none ${
+                    photo.selected 
+                        ? 'border-indigo-500 shadow-lg shadow-indigo-500/20 scale-[0.99]' 
+                        : 'border-zinc-800/90 hover:border-zinc-700'
+                }`;
+
+                card.innerHTML = `
+                    <img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}" loading="lazy" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${photo.selected ? 'opacity-95' : 'opacity-80 group-hover:opacity-100'}">
+                    
+                    <!-- Gradiente superior e inferior para legibilidad -->
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 opacity-80 transition-opacity"></div>
+
+                    <!-- Checkbox de selección -->
+                    <div class="absolute top-2.5 left-2.5 w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+                        photo.selected 
+                            ? 'bg-indigo-600 text-white shadow-md scale-100' 
+                            : 'bg-black/50 backdrop-blur-md border border-white/25 text-transparent group-hover:border-white/50'
+                    }">
+                        <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                    </div>
+
+                    <!-- Botón eliminar foto individual -->
+                    <button data-remove-id="${photo.id}" title="Quitar foto" class="remove-photo-btn absolute top-2.5 right-2.5 w-7 h-7 rounded-xl bg-black/55 hover:bg-red-600 backdrop-blur-md text-zinc-300 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+
+                    <!-- Nombre y peso -->
+                    <div class="absolute bottom-2.5 inset-x-2.5 flex items-end justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-white truncate">${escapeHtml(photo.name)}</p>
+                            <p class="text-[10px] text-zinc-400">${formatBytes(photo.size)}</p>
+                        </div>
+                    </div>
+                `;
+
+                // Alternar selección al hacer clic en la tarjeta
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('.remove-photo-btn')) return;
+                    togglePhotoSelection(photo.id);
+                });
+
+                // Eliminar foto individual
+                const removeBtn = card.querySelector('.remove-photo-btn');
+                removeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    removePhoto(photo.id);
+                });
+
+                galleryGrid.appendChild(card);
+            });
+
+            lucide.createIcons({ root: galleryGrid });
+            updateSelectionUI();
+        }
+
+        function togglePhotoSelection(id) {
+            const photo = photos.find(p => p.id === id);
+            if (photo) {
+                photo.selected = !photo.selected;
+                renderGallery();
+            }
+        }
+
+        function removePhoto(id) {
+            photos = photos.filter(p => p.id !== id);
+            renderGallery();
+        }
+
+        function updateSelectionUI() {
+            const selectedPhotos = photos.filter(p => p.selected);
+            const count = selectedPhotos.length;
+            const total = photos.length;
+
+            selectedCountEl.textContent = count;
+            totalCountEl.textContent = total;
+            floatingBadge.textContent = count;
+
+            const totalBytes = selectedPhotos.reduce((acc, p) => acc + p.size, 0);
+            floatingSizeEst.textContent = count > 0 ? `Tamaño total: ${formatBytes(totalBytes)}` : 'Ninguna seleccionada';
+
+            // Texto botón seleccionar todas
+            if (count === total && total > 0) {
+                selectAllLabel.textContent = 'Deseleccionar todas';
+            } else {
+                selectAllLabel.textContent = 'Seleccionar todas';
+            }
+
+            // Texto botón descarga directa
+            directDownloadText.textContent = count > 1 ? `Descargar ZIP (${count})` : 'Descargar aquí';
+
+            // Mostrar u ocultar barra flotante
+            if (count > 0) {
+                floatingActionBar.classList.remove('translate-y-28', 'opacity-0');
+            } else {
+                floatingActionBar.classList.add('translate-y-28', 'opacity-0');
+            }
+        }
+
+        // ==================== DESCARGA DIRECTA (INDIVIDUAL O ZIP) ====================
+        function dataUrlToBlob(dataUrl) {
+            const parts = dataUrl.split(',');
+            const mimeMatch = parts[0].match(/:(.*?);/);
+            const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+            const bstr = atob(parts[1]);
+            let n = bstr.length;
+            const u8arr = new Uint8Array(n);
+            while (n--) {
+                u8arr[n] = bstr.charCodeAt(n);
+            }
+            return new Blob([u8arr], { type: mime });
+        }
+
+        function triggerSingleDownload(dataUrl, filename) {
+            try {
+                // Convertir DataURL a Blob URL mejora la compatibilidad de descarga en Safari (iPhone) y Android
+                const blob = dataUrlToBlob(dataUrl);
+                const blobUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.download = filename || 'foto_snapqr.jpg';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+            } catch (e) {
+                const link = document.createElement('a');
+                link.href = dataUrl;
+                link.download = filename || 'foto_snapqr.jpg';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        async function downloadPhotosAsZip(itemsToDownload) {
+            if (!itemsToDownload || itemsToDownload.length === 0) return;
+
+            if (itemsToDownload.length === 1) {
+                triggerSingleDownload(itemsToDownload[0].dataUrl, itemsToDownload[0].name);
+                showToast('Descargando foto...', 'success');
+                return;
+            }
+
+            try {
+                showToast(`Empaquetando ${itemsToDownload.length} fotos en ZIP...`, 'info');
+                const zip = new JSZip();
+                const usedNames = new Set();
+
+                itemsToDownload.forEach((item, index) => {
+                    let cleanName = item.name || `foto_${index + 1}.jpg`;
+                    // Evitar nombres duplicados dentro del ZIP
+                    if (usedNames.has(cleanName)) {
+                        const dotIdx = cleanName.lastIndexOf('.');
+                        if (dotIdx !== -1) {
+                            cleanName = `${cleanName.substring(0, dotIdx)}_${index + 1}${cleanName.substring(dotIdx)}`;
+                        } else {
+                            cleanName = `${cleanName}_${index + 1}`;
+                        }
+                    }
+                    usedNames.add(cleanName);
+
+                    const base64Data = item.dataUrl.split(',')[1];
+                    zip.file(cleanName, base64Data, { base64: true });
+                });
+
+                const blob = await zip.generateAsync({ type: 'blob' });
+                const zipUrl = URL.createObjectURL(blob);
+                triggerSingleDownload(zipUrl, `SnapQR_Fotos_${itemsToDownload.length}.zip`);
+                setTimeout(() => URL.revokeObjectURL(zipUrl), 5000);
+                showToast('¡Archivo ZIP descargado!', 'success');
+            } catch (err) {
+                console.error("Error creando ZIP:", err);
+                showToast('Error al generar el archivo ZIP.', 'error');
+            }
+        }
+
+        // ==================== GENERACIÓN DE CÓDIGO QR Y SUBIDA A NUBE ====================
+        async function openQrModalAndGenerate() {
+            const selected = photos.filter(p => p.selected);
+            if (selected.length === 0) {
+                showToast('Selecciona al menos una foto primero.', 'error');
+                return;
+            }
+
+            currentBatchPhotos = selected;
+
+            // Abrir modal en estado de carga
+            qrModal.classList.remove('hidden');
+            qrModal.classList.add('flex');
+            qrUploadingState.classList.remove('hidden');
+            qrReadyState.classList.add('hidden');
+            qrModalActions.classList.add('hidden');
+            qrcodeContainer.innerHTML = '';
+
+            document.getElementById('modal-title').textContent = 
+                selected.length === 1 ? 'QR listo para 1 foto' : `QR listo para ${selected.length} fotos`;
+
+            try {
+                let downloadUrl = '';
+                const baseUrl = window.location.href.split('?')[0].split('#')[0];
+
+                if (firebaseReady && db && currentUser) {
+                    qrUploadStatusText.textContent = `Subiendo ${selected.length} ${selected.length === 1 ? 'foto' : 'fotos'}...`;
+                    qrUploadProgress.textContent = 'Optimizando para descarga rápida en móvil';
+
+                    // Generar ID único de sesión
+                    const sessionId = 's_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
+                    
+                    // Preparar imágenes cuidando el límite de tamaño de documento Firestore (~920KB máximo seguro)
+                    const maxItems = Math.min(selected.length, 10);
+                    const targetDimension = maxItems === 1 ? 1600 : (maxItems <= 3 ? 1100 : 800);
+                    const targetQuality = maxItems === 1 ? 0.85 : 0.72;
+
+                    const preparedPhotos = [];
+                    let accumulatedSize = 0;
+
+                    for (let i = 0; i < maxItems; i++) {
+                        qrUploadProgress.textContent = `Procesando imagen ${i + 1} de ${maxItems}...`;
+                        // Comprimir inteligentemente si supera 2MB o para garantizar subida fluida
+                        const needsStrongCompression = selected[i].size > 2 * 1024 * 1024;
+                        const dim = needsStrongCompression ? Math.min(targetDimension, 1280) : targetDimension;
+                        const qual = needsStrongCompression ? Math.min(targetQuality, 0.78) : targetQuality;
+
+                        const optimizedDataUrl = await optimizeImageForCloud(selected[i].dataUrl, dim, qual);
+                        accumulatedSize += optimizedDataUrl.length;
+
+                        if (accumulatedSize > 920000 && preparedPhotos.length > 0) {
+                            showToast(`Se incluyeron las primeras ${preparedPhotos.length} fotos por límite de transferencia rápida.`, 'info');
+                            break;
+                        }
+
+                        preparedPhotos.push({
+                            name: selected[i].name,
+                            dataUrl: optimizedDataUrl
+                        });
+                    }
+
+                    qrUploadStatusText.textContent = 'Generando enlace seguro...';
+
+                    // Guardar en ruta pública estricta: /artifacts/{appId}/public/data/qr_sessions/{sessionId}
+                    const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'qr_sessions', sessionId);
+                    await setDoc(sessionRef, {
+                        createdAt: Date.now(),
+                        ownerId: currentUser.uid,
+                        photos: preparedPhotos
+                    });
+
+                    // Construir URL limpia exactamente como se requiere sin duplicar dominio ni omitir barras
+                    downloadUrl = `${baseUrl}?session=${sessionId}`;
+                    qrBadgeInfo.textContent = `Sincronizado en la nube (${preparedPhotos.length} ${preparedPhotos.length === 1 ? 'foto' : 'fotos'})`;
+
+                } else {
+                    // Respaldo si no hay conexión a la nube en el entorno
+                    const fallbackId = 'local_' + Date.now().toString(36);
+                    downloadUrl = `${baseUrl}?session=${fallbackId}`;
+                    qrBadgeInfo.textContent = 'Enlace generado';
+                }
+
+                currentDownloadUrl = downloadUrl;
+
+                // Renderizar QR nítido
+                qrUploadingState.classList.add('hidden');
+                qrReadyState.classList.remove('hidden');
+                qrReadyState.classList.add('flex');
+                qrModalActions.classList.remove('hidden');
+
+                shareUrlInput.value = downloadUrl;
+
+                new QRCode(qrcodeContainer, {
+                    text: downloadUrl,
+                    width: 220,
+                    height: 220,
+                    colorDark: "#09090b",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+
+            } catch (error) {
+                console.error("Error generando QR:", error);
+                qrUploadingState.classList.add('hidden');
+                showToast('Ocurrió un error al subir las fotos para el QR. Puedes usar la descarga directa.', 'error');
+                closeQrModal();
+            }
+        }
+
+        function closeQrModal() {
+            qrModal.classList.add('hidden');
+            qrModal.classList.remove('flex');
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        // Dropzone clics y teclado
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFiles(e.target.files);
+                fileInput.value = ''; // Permitir volver a subir el mismo archivo si se desea
+            }
+        });
+
+        // Drag & Drop
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add('border-indigo-500', 'bg-indigo-500/10');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+            });
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            if (dt && dt.files && dt.files.length > 0) {
+                handleFiles(dt.files);
+            }
+        });
+
+        // Seleccionar / Deseleccionar todas
+        toggleSelectAllBtn.addEventListener('click', () => {
+            const allSelected = photos.every(p => p.selected);
+            photos.forEach(p => p.selected = !allSelected);
+            renderGallery();
+        });
+
+        // Limpiar todo
+        clearAllBtn.addEventListener('click', () => {
+            photos = [];
+            renderGallery();
+            showToast('Galería limpiada', 'info');
+        });
+
+        // Descarga directa desde barra flotante
+        directDownloadBtn.addEventListener('click', () => {
+            const selected = photos.filter(p => p.selected);
+            downloadPhotosAsZip(selected);
+        });
+
+        // Abrir modal QR
+        generateQrBtn.addEventListener('click', openQrModalAndGenerate);
+
+        // Cerrar modal QR
+        closeQrModalBtn.addEventListener('click', closeQrModal);
+        qrModal.addEventListener('click', (e) => {
+            if (e.target === qrModal) closeQrModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !qrModal.classList.contains('hidden')) {
+                closeQrModal();
+            }
+        });
+
+        // Descarga directa dentro del modal QR
+        modalDirectDownloadBtn.addEventListener('click', () => {
+            downloadPhotosAsZip(currentBatchPhotos);
+        });
+
+        // Abrir vista de descarga en la misma ventana para probar la experiencia móvil
+        openPreviewHereBtn.addEventListener('click', () => {
+            if (currentDownloadUrl) {
+                window.location.href = currentDownloadUrl;
+            }
+        });
+
+        // Descargar el archivo HTML completo listo para GitHub Pages / Netlify
+        downloadHtmlBtn.addEventListener('click', () => {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast('Archivo index.html descargado. Súbelo a GitHub Pages o Netlify.', 'success');
+        });
+
+        // Copiar enlace al portapapeles (usando execCommand para compatibilidad en iframes)
+        copyLinkBtn.addEventListener('click', () => {
+            shareUrlInput.select();
+            shareUrlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                copyBtnText.textContent = '¡Copiado!';
+                showToast('Enlace copiado al portapapeles', 'success');
+                setTimeout(() => {
+                    copyBtnText.textContent = 'Copiar';
+                }, 2000);
+            } catch (err) {
+                showToast('No se pudo copiar automáticamente', 'error');
+            }
+        });
+
+        // ==================== ARRANQUE DE LA APLICACIÓN ====================
+        window.addEventListener('DOMContentLoaded', async () => {
+            const isReceiverMode = await checkIncomingQrSession();
+            if (!isReceiverMode) {
+                await initCloudServices();
+            }
+        });
+    </script>
+</body>
+</html>
