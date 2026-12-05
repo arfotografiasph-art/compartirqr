@@ -3,23 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SnapQR — Comparte y Descarga Fotos al Instante</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
+    <title>SnapQR - Transferencia Directa de Fotos con QR</title>
+    <!-- Fuente Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- PeerJS para transferencia directa P2P (WebRTC) sin CORS -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <!-- QRCode.js para generación de códigos QR nítidos -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- JSZip para descarga múltiple en archivo ZIP -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <!-- FileSaver.js para descarga confiable de archivos y ZIP en móviles -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-    <!-- LZ-String para compactar URLs del código QR -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -28,84 +28,40 @@
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
-                    },
-                    colors: {
-                        dark: {
-                            950: '#0a0a0c',
-                            900: '#121215',
-                            800: '#1c1c21',
-                            700: '#27272e',
-                        },
-                        accent: {
-                            500: '#6366f1',
-                            400: '#818cf8',
-                            600: '#4f46e5',
-                        }
                     }
                 }
             }
         }
     </script>
-
-    <style>
-        body {
-            background-color: #0a0a0c;
-            color: #f4f4f5;
-            font-family: 'Inter', sans-serif;
-            overflow-x: hidden;
-        }
-        /* Animaciones sutiles */
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(8px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in {
-            animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        /* Contenedor QR blanco con bordes redondeados para lectura perfecta */
-        #qrcode-container img, #qrcode-container canvas {
-            margin: 0 auto;
-            border-radius: 12px;
-        }
-        /* Scrollbar minimalista */
-        ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0a0a0c;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #27272e;
-            border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #3f3f46;
-        }
-    </style>
 </head>
-<body class="min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
 
-    <!-- ==================== VISTA MÓVIL DE DESCARGA (Cuando se escanea el QR) ==================== -->
-    <div id="mobile-receiver-view" class="hidden min-h-screen flex-col items-center justify-between p-4 sm:p-6 max-w-lg mx-auto w-full animate-fade-in">
+    <!-- ==================== VISTA RECEPTORA MÓVIL (CUANDO SE ESCANEA EL QR) ==================== -->
+    <div id="mobile-receiver-view" class="hidden min-h-screen flex-col items-center justify-between p-5 max-w-lg mx-auto w-full">
         <header class="w-full flex items-center justify-between py-3 border-b border-zinc-800/80">
             <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                    <i data-lucide="qr-code" class="w-5 h-5 text-white"></i>
+                <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                    <i data-lucide="qr-code" class="w-5 h-5"></i>
                 </div>
-                <span class="font-semibold text-lg tracking-tight text-white">SnapQR</span>
+                <span class="font-bold text-lg tracking-tight text-white">SnapQR</span>
             </div>
-            <span id="mobile-photo-count" class="text-xs font-medium px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700/60">
-                Cargando...
+            <span id="mobile-photo-count" class="text-xs font-medium px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300">
+                Conectando...
             </span>
         </header>
 
         <main class="w-full my-6 flex-1 flex flex-col items-center justify-center">
-            <!-- Estado de carga en móvil -->
-            <div id="mobile-loading" class="flex flex-col items-center justify-center py-16 text-center">
+            <!-- Estado de carga y transferencia P2P en móvil -->
+            <div id="mobile-loading" class="flex flex-col items-center justify-center py-12 px-6 bg-zinc-900/60 border border-zinc-800 rounded-3xl w-full text-center">
                 <div class="w-12 h-12 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mb-4"></div>
-                <p class="text-zinc-300 font-medium">Preparando tus fotos en alta calidad...</p>
-                <p class="text-zinc-500 text-sm mt-1">Sin marcas de agua ni compresión extra</p>
+                <p id="mobile-loading-title" class="text-zinc-200 font-semibold text-base">Conectando con el dispositivo emisor...</p>
+                <p id="mobile-loading-subtitle" class="text-zinc-400 text-xs mt-1.5">Estableciendo canal directo WebRTC sin compresión</p>
+                <div id="mobile-progress-wrapper" class="hidden w-full max-w-xs mt-5">
+                    <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+                        <div id="mobile-progress-bar" class="h-full bg-indigo-500 transition-all duration-200 w-0"></div>
+                    </div>
+                    <p id="mobile-progress-text" class="text-[11px] text-indigo-300 font-medium mt-2">0%</p>
+                </div>
             </div>
 
             <!-- Error en móvil -->
@@ -113,20 +69,25 @@
                 <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mb-3">
                     <i data-lucide="alert-circle" class="w-6 h-6"></i>
                 </div>
-                <h2 class="text-lg font-semibold text-white">Enlace no encontrado o expirado</h2>
-                <p id="mobile-error-msg" class="text-sm text-zinc-400 mt-1">Verifica que hayas escaneado el código QR completo.</p>
-                <button onclick="window.location.href = window.location.href.split('?')[0].split('#')[0]" class="mt-6 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-medium rounded-xl transition">
-                    Subir mis propias fotos
-                </button>
+                <h2 class="text-lg font-semibold text-white">No se pudo conectar con el emisor</h2>
+                <p id="mobile-error-msg" class="text-sm text-zinc-400 mt-1">Asegúrate de que la pantalla con el código QR siga abierta en el otro dispositivo.</p>
+                <div class="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+                    <button onclick="window.location.reload()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-xl transition">
+                        Reintentar conexión
+                    </button>
+                    <button onclick="window.location.href = window.location.href.split('?')[0].split('#')[0]" class="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-medium rounded-xl transition">
+                        Subir mis propias fotos
+                    </button>
+                </div>
             </div>
 
             <!-- Galería lista para descargar en el celular -->
             <div id="mobile-gallery-wrapper" class="hidden w-full space-y-5">
-                <div class="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4 flex items-start gap-3">
-                    <i data-lucide="smartphone" class="w-5 h-5 text-indigo-400 shrink-0 mt-0.5"></i>
+                <div class="bg-emerald-500/10 border border-emerald-500/25 rounded-2xl p-4 flex items-start gap-3">
+                    <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5"></i>
                     <div class="text-xs text-zinc-300 leading-relaxed">
-                        <strong class="text-white block mb-0.5">Descarga directa en tu móvil:</strong>
-                        Toca <strong>"Descargar Foto"</strong> para guardarla en tu dispositivo o mantén presionada la imagen y elige <em>"Guardar imagen"</em>.
+                        <strong class="text-white block mb-0.5">¡Fotos recibidas directamente en tu celular!</strong>
+                        Usa <strong>"Guardar foto"</strong> para descargarla o <strong>"Guardar en Galería / Compartir"</strong> en iPhone y Android.
                     </div>
                 </div>
 
@@ -137,7 +98,7 @@
                 <div id="mobile-zip-container" class="hidden pt-2">
                     <button id="mobile-download-all-btn" class="w-full py-3.5 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2.5 transition">
                         <i data-lucide="archive" class="w-5 h-5"></i>
-                        <span>Descargar todas en ZIP</span>
+                        <span>Descargar todas (.ZIP)</span>
                     </button>
                 </div>
             </div>
@@ -162,16 +123,16 @@
                 <div>
                     <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
                         SnapQR
-                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">GitHub Pages Ready</span>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">P2P Directo</span>
                     </h1>
-                    <p class="text-xs text-zinc-400">Sube tus fotos, selecciona las que quieras y descárgalas en tu móvil con un QR</p>
+                    <p class="text-xs text-zinc-400">Sube tus fotos, selecciona las que quieras y envíalas directo a tu móvil con un QR</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-2.5">
                 <div id="cloud-status-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400" id="cloud-status-dot"></span>
-                    <span id="cloud-status-text">Listo en GitHub Pages</span>
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="cloud-status-dot"></span>
+                    <span id="cloud-status-text">Iniciando canal P2P...</span>
                 </div>
                 <button id="download-html-btn" title="Guardar como index.html para subir a GitHub Pages" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition">
                     <i data-lucide="file-code" class="w-4 h-4"></i>
@@ -184,89 +145,76 @@
             </div>
         </header>
 
-        <!-- Zona de Arrastrar y Soltar (Dropzone) -->
+        <!-- Zona de carga (Dropzone) -->
         <section class="mt-6">
-            <div id="dropzone" tabindex="0" role="button" aria-label="Subir fotos" class="group relative border-2 border-dashed border-zinc-800 hover:border-indigo-500/70 bg-zinc-900/40 hover:bg-zinc-900/80 rounded-3xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-200">
+            <div id="dropzone" role="button" tabindex="0" class="group relative border-2 border-dashed border-zinc-800 hover:border-indigo-500/70 bg-zinc-900/40 hover:bg-zinc-900/70 rounded-3xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-200">
                 <input type="file" id="file-input" accept="image/*" multiple class="hidden">
-                
-                <div class="max-w-md mx-auto flex flex-col items-center">
-                    <div class="w-14 h-14 rounded-2xl bg-zinc-800/90 group-hover:bg-indigo-500/20 group-hover:scale-105 text-zinc-300 group-hover:text-indigo-400 flex items-center justify-center mb-4 transition-all duration-200 shadow-inner">
-                        <i data-lucide="image-plus" class="w-7 h-7"></i>
-                    </div>
-                    <h2 class="text-base sm:text-lg font-semibold text-white">
-                        Arrastra tus fotos aquí o <span class="text-indigo-400 underline decoration-indigo-400/40 underline-offset-4">explora tus archivos</span>
-                    </h2>
-                    <p class="text-xs sm:text-sm text-zinc-400 mt-1.5">
-                        Soporta JPG, PNG, WEBP y HEIC • Selección múltiple permitida
-                    </p>
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-zinc-800/80 group-hover:bg-indigo-600/20 group-hover:scale-105 text-zinc-300 group-hover:text-indigo-400 flex items-center justify-center transition-all duration-200 mb-4">
+                    <i data-lucide="image-plus" class="w-7 h-7"></i>
+                </div>
+                <h2 class="text-base sm:text-lg font-semibold text-white">Arrastra tus fotos aquí o haz clic para explorar</h2>
+                <p class="text-xs sm:text-sm text-zinc-400 mt-1 max-w-md mx-auto">
+                    Soporta JPG, PNG, WEBP y HEIC. Se transfieren en calidad original directamente a tu dispositivo.
+                </p>
+                <div class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-800 group-hover:bg-indigo-600 text-xs sm:text-sm font-medium text-white transition-colors">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                    <span>Seleccionar fotos desde el dispositivo</span>
                 </div>
             </div>
         </section>
 
-        <!-- Barra de herramientas de selección -->
-        <section id="gallery-toolbar" class="hidden mt-8 mb-4 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 backdrop-blur-md border border-zinc-800/90 px-4 py-3 rounded-2xl animate-fade-in">
-            <div class="flex flex-wrap items-center gap-2.5">
-                <button id="select-all-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition">
-                    <i data-lucide="check-square" class="w-4 h-4 text-indigo-400"></i>
-                    <span>Seleccionar todas</span>
-                </button>
-                <button id="deselect-all-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/70 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition">
-                    <i data-lucide="square" class="w-4 h-4 text-zinc-400"></i>
-                    <span>Deseleccionar</span>
-                </button>
-                <span class="text-xs sm:text-sm text-zinc-400 pl-1">
-                    <strong id="selected-count" class="text-white font-semibold">0</strong> de <span id="total-count">0</span> seleccionadas
+        <!-- Barra de herramientas de selección (visible cuando hay fotos) -->
+        <section id="gallery-toolbar" class="hidden mt-8 mb-4 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800/80 px-4 py-3 rounded-2xl">
+            <div class="flex items-center gap-3">
+                <span class="text-sm font-medium text-white">
+                    <span id="selected-count" class="text-indigo-400 font-bold">0</span> de <span id="total-count">0</span> seleccionadas
                 </span>
             </div>
-
-            <div class="flex items-center gap-2 text-xs text-zinc-500">
-                <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i>
-                <span>Haz clic en las fotos para marcarlas</span>
+            <div class="flex items-center gap-2">
+                <button id="select-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition">
+                    Seleccionar todas
+                </button>
+                <button id="deselect-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-800/60 hover:bg-zinc-800 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
+                    Deseleccionar todas
+                </button>
             </div>
         </section>
 
-        <!-- Cuadrícula de Fotos (Galería) -->
-        <section id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 pb-28">
-            <!-- Las tarjetas de fotos se generan dinámicamente aquí -->
+        <!-- Cuadrícula de fotos subidas -->
+        <section id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 pb-28">
+            <!-- Las tarjetas de fotos se generan dinámicamente -->
         </section>
 
         <!-- Estado vacío inicial -->
-        <div id="empty-state" class="flex-1 flex flex-col items-center justify-center py-12 text-center opacity-75">
-            <div class="flex items-center gap-3 text-zinc-600 mb-3">
-                <i data-lucide="camera" class="w-6 h-6"></i>
-                <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                <i data-lucide="qr-code" class="w-6 h-6"></i>
-                <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                <i data-lucide="smartphone" class="w-6 h-6"></i>
+        <div id="empty-state" class="flex-1 flex flex-col items-center justify-center py-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-600 mb-3">
+                <i data-lucide="images" class="w-6 h-6"></i>
             </div>
-            <p class="text-sm text-zinc-400 max-w-sm">
-                Sube una o varias fotos arriba. Luego selecciona las que quieras pasar a tu teléfono y genera tu código QR.
-            </p>
+            <p class="text-sm font-medium text-zinc-400">Aún no has subido ninguna foto</p>
+            <p class="text-xs text-zinc-600 mt-1">Sube una o varias imágenes para generar su código QR de descarga</p>
         </div>
     </div>
 
-    <!-- ==================== BARRA FLOTANTE DE ACCIONES (Cuando hay selección) ==================== -->
+    <!-- ==================== BARRA FLOTANTE DE ACCIÓN (CUANDO HAY SELECCIÓN) ==================== -->
     <div id="floating-action-bar" class="fixed bottom-5 inset-x-0 z-30 px-4 pointer-events-none translate-y-28 opacity-0 transition-all duration-300">
-        <div class="max-w-2xl mx-auto bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/80 shadow-2xl shadow-black/80 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
+        <div class="max-w-2xl mx-auto bg-zinc-900/95 backdrop-blur-xl border border-zinc-700/80 shadow-2xl shadow-black/70 rounded-2xl p-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
             <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-sm" id="floating-badge">
                     0
                 </div>
-                <div class="text-xs sm:text-sm">
-                    <p class="font-medium text-white leading-tight">Fotos listas</p>
-                    <p class="text-[11px] text-zinc-400" id="floating-size-est">Listas para transferir</p>
+                <div>
+                    <p class="text-xs sm:text-sm font-semibold text-white leading-tight">Fotos listas</p>
+                    <p class="text-[11px] text-zinc-400" id="floating-size-est">0 KB total</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
-                <!-- Botón descarga directa en este dispositivo -->
-                <button id="direct-download-btn" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-200 text-xs sm:text-sm font-medium border border-zinc-700/70 flex items-center gap-2 transition">
+                <button id="direct-download-btn" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-100 text-xs sm:text-sm font-medium flex items-center gap-2 border border-zinc-700/70 transition">
                     <i data-lucide="download" class="w-4 h-4 text-zinc-300"></i>
-                    <span id="direct-download-text">Descargar aquí</span>
+                    <span id="direct-download-text">Descargar</span>
                 </button>
 
-                <!-- Botón principal: Generar Código QR -->
-                <button id="generate-qr-btn" class="px-4 sm:px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition">
+                <button id="generate-qr-btn" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition">
                     <i data-lucide="qr-code" class="w-4 h-4"></i>
                     <span>Generar QR de descarga</span>
                 </button>
@@ -275,45 +223,53 @@
     </div>
 
     <!-- ==================== MODAL DEL CÓDIGO QR ==================== -->
-    <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative">
-            <!-- Botón cerrar -->
-            <button id="close-qr-modal-btn" aria-label="Cerrar modal" class="absolute top-5 right-5 w-9 h-9 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center transition">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-
-            <div class="text-center">
-                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-xs font-medium mb-3">
-                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
-                    <span>Escanea con la cámara de tu celular</span>
+    <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-2xl relative overflow-hidden">
+            <!-- Cabecera del Modal -->
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h3 class="text-lg font-bold text-white" id="modal-title">Escanea para descargar</h3>
+                    <p class="text-xs text-zinc-400 mt-0.5" id="modal-subtitle">Apunta la cámara de tu teléfono al código QR</p>
                 </div>
-                <h3 class="text-xl font-bold text-white" id="modal-title">Descarga en tu móvil</h3>
-                <p class="text-xs text-zinc-400 mt-1" id="modal-subtitle">
-                    Apunta la cámara de tu iPhone o Android al código QR para abrir y guardar tus fotos.
-                </p>
+                <button id="close-qr-modal-btn" class="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center transition">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
             </div>
 
-            <!-- Área central del QR / Estado de subida -->
-            <div class="my-5 flex flex-col items-center justify-center">
-                <!-- Estado subiendo a la nube -->
+            <!-- Área central del QR / Estado de transferencia P2P -->
+            <div class="my-4 flex flex-col items-center justify-center">
+                <!-- Aviso de ventana abierta -->
+                <div class="w-full mb-3.5 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-2.5 text-left">
+                    <i data-lucide="eye" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                    <p class="text-[11px] text-amber-200/90 leading-snug">
+                        <strong>Mantén esta ventana abierta</strong> mientras escaneas con el celular para realizar la transferencia directa.
+                    </p>
+                </div>
+
+                <!-- Estado preparando canal P2P -->
                 <div id="qr-uploading-state" class="w-full rounded-2xl bg-zinc-950/80 border border-zinc-800 flex flex-col items-center justify-center p-6 text-center">
                     <div class="w-10 h-10 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mb-3"></div>
-                    <p class="text-sm font-medium text-white" id="qr-upload-status-text">Subiendo fotos a la nube... 0 de 0</p>
-                    <p class="text-xs text-zinc-400 mt-1" id="qr-upload-progress">Preparando archivos...</p>
-                    <!-- Barra de progreso -->
-                    <div class="w-full max-w-xs h-2 bg-zinc-800 rounded-full overflow-hidden mt-4">
-                        <div id="qr-upload-bar" class="h-full bg-indigo-500 transition-all duration-300 w-0"></div>
-                    </div>
+                    <p class="text-sm font-medium text-white" id="qr-upload-status-text">Preparando enlace P2P directo...</p>
+                    <p class="text-xs text-zinc-400 mt-1" id="qr-upload-progress">Conectando con servidor de señalización WebRTC</p>
                 </div>
 
                 <!-- Código QR generado -->
-                <div id="qr-ready-state" class="hidden flex-col items-center">
-                    <div class="p-4 bg-white rounded-2xl shadow-xl shadow-black/40">
+                <div id="qr-ready-state" class="hidden flex-col items-center w-full">
+                    <div class="p-5 bg-white rounded-2xl shadow-xl shadow-black/40">
                         <div id="qrcode-container"></div>
                     </div>
-                    <div class="mt-3 flex items-center gap-2 text-xs text-emerald-400 font-medium">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span id="qr-badge-info">Listo para escanear</span>
+
+                    <!-- Estado P2P en tiempo real -->
+                    <div id="p2p-live-status-box" class="mt-3.5 w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 flex flex-col items-center">
+                        <div class="flex items-center gap-2 text-xs font-medium" id="p2p-status-row">
+                            <span id="p2p-status-dot" class="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse"></span>
+                            <span id="qr-badge-info" class="text-indigo-300">Esperando conexión del celular...</span>
+                        </div>
+                        <div id="host-transfer-progress-box" class="hidden w-full mt-2.5">
+                            <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                                <div id="host-transfer-bar" class="h-full bg-emerald-500 transition-all duration-200 w-0"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -321,12 +277,19 @@
             <!-- Controles inferiores del Modal -->
             <div id="qr-modal-actions" class="hidden space-y-2.5">
                 <!-- Lista compacta de archivos incluidos -->
-                <div class="bg-zinc-950/90 border border-zinc-800/90 rounded-xl p-2.5 max-h-28 overflow-y-auto">
-                    <p class="text-[11px] font-medium text-zinc-400 mb-1.5 px-1">Archivos incluidos en este QR:</p>
+                <div class="bg-zinc-950/90 border border-zinc-800/90 rounded-xl p-2.5 max-h-24 overflow-y-auto">
+                    <p class="text-[11px] font-medium text-zinc-400 mb-1 px-1">Fotos listas para enviar:</p>
                     <ul id="qr-included-files-list" class="space-y-1 text-xs text-zinc-300"></ul>
                 </div>
 
                 <!-- Copiar enlace directo -->
                 <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-xl p-1.5 pl-3">
                     <input type="text" id="share-url-input" readonly class="bg-transparent text-xs text-zinc-400 w-full outline-none truncate" value="">
-                    <button id="copy-link-btn" cl
+                    <button id="copy-link-btn" class="shrink-0 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <span id="copy-btn-text">Copiar</span>
+                    </button>
+                </div>
+
+                <!-- Descargar también en este equipo -->
+                <button id="modal-direct-download-btn" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/60 flex items-center justify-center gap-2 transi
