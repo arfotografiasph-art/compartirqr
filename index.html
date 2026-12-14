@@ -12,8 +12,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- PeerJS para transferencia directa P2P (WebRTC) sin CORS -->
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <!-- MQTT.js sobre WebSocket seguro para señalización WebRTC ultrarrápida y sin caídas -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <!-- QRCode.js para generación de códigos QR nítidos -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- JSZip para descarga múltiple en archivo ZIP -->
@@ -364,40 +364,54 @@
     <!-- ==================== NOTIFICACIÓN TOAST PERSONALIZADA ==================== -->
     <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- ==================== LÓGICA DE TRANSFERENCIA DIRECTA P2P (PEERJS / WEBRTC) ==================== -->
+    <!-- ==================== LÓGICA DE TRANSFERENCIA DIRECTA P2P (WEBRTC + MQTT WSS) ==================== -->
     <script>
         // Inicializar iconos Lucide
         lucide.createIcons();
 
         // Configuración STUN + TURN públicos para atravesar NAT estricto y redes 4G/5G móviles
-        const PEER_CONFIG = {
-            debug: 1,
-            config: {
-                iceServers: [
-                    { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun.relay.metered.ca:80' },
-                    {
-                        urls: 'turn:global.relay.metered.ca:80',
-                        username: 'e8dd65b92f6dde43c1a9f77c',
-                        credential: '3G+a/K2h2V1+qP+x'
-                    },
-                    {
-                        urls: 'turn:global.relay.metered.ca:443?transport=tcp',
-                        username: 'e8dd65b92f6dde43c1a9f77c',
-                        credential: '3G+a/K2h2V1+qP+x'
-                    }
-                ],
-                iceCandidatePoolSize: 10
-            }
+        const RTC_CONFIG = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun.relay.metered.ca:80' },
+                {
+                    urls: 'turn:global.relay.metered.ca:80',
+                    username: 'e8dd65b92f6dde43c1a9f77c',
+                    credential: '3G+a/K2h2V1+qP+x'
+                },
+                {
+                    urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+                    username: 'e8dd65b92f6dde43c1a9f77c',
+                    credential: '3G+a/K2h2V1+qP+x'
+                }
+            ],
+            iceCandidatePoolSize: 10
         };
+
+        // Brokers MQTT WSS públicos de alta disponibilidad para señalización instantánea
+        const MQTT_BROKERS = [
+            'wss://broker.emqx.io:8084/mqtt',
+            'wss://broker.hivemq.com:8884/mqtt'
+        ];
 
         // Estado de la aplicación
         let photos = []; // { id, name, size, type, dataUrl, selected, file }
-        let currentBatchPhotos = []; // Fotos activas en el modal del emisor o recibidas en el móvil
-        let hostPeer = null;
-        let hostPeerId = null;
-        let hostKeepAliveInterval = null;
+        let currentBatchPhotos = [];
+        let signalingClient = null;
+        let hostRoomId = null;
+
+        // Referencias DOM principales
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const selectPhotosBtn = document.getElementById('select-photos-btn');
+        const galleryToolbar = document.getElementById('gallery-toolbar');
+        const galleryGrid = document.getElementById('gallery-grid');
+        const emptyState = document.getElementById('empty-state');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const selectAllBtn = document.getElementById('select-all-btn');
+        const deselectAllBtn = document.getElementById('deselect-all-btn');
+        const selectedCountEl = document.getElementById('selected-count');
         const totalCountEl = document.getElementById('total-count');
         const floatingActionBar = document.getElementById('floating-action-bar');
         const floatingBadge = document.getElementById('floating-badge');
@@ -439,181 +453,182 @@
         let currentDownloadUrl = '';
         let watchedDirHandle = null;
         let tetherPollInterval = null;
-        const knownTetherFiles = new Map(); // filename -> lastModified
+        const knownTetherFiles = new Map();
+        // ==================== CONEXIÓN DE SEÑALIZACIÓN WEBRTC (MQTT WSS) ====================
+        function connectSignalingBroker(brokerIndex = 0) {
+            return new Promise((resolve, reject) => {
+                if (signalingClient && signalingClient.connected) {
+                    resolve(signalingClient);
+                    return;
+                }
+                if (typeof mqtt === 'undefined') {
+                    reject(new Error('No se cargó el cliente de señalización.'));
+                    return;
+                }
 
-        // ==================== TETHERING CANON M50 MARK II (USB + CARPETA EN VIVO) ====================
-        async function startCanonFolderTethering() {
-            if (!('showDirectoryPicker' in window)) {
-                showToast('Tu navegador no soporta carpetas en vivo. Usa Google Chrome o Microsoft Edge en PC/Mac.', 'error');
-                return;
-            }
-
-            try {
-                const dirHandle = await window.showDirectoryPicker({
-                    id: 'canon-eos-m50-tether',
-                    mode: 'read'
+                const url = MQTT_BROKERS[brokerIndex % MQTT_BROKERS.length];
+                const clientId = 'snapqr_' + Math.random().toString(36).substring(2, 10);
+                const client = mqtt.connect(url, {
+                    clientId,
+                    clean: true,
+                    connectTimeout: 6000,
+                    reconnectPeriod: 3000
                 });
 
-                watchedDirHandle = dirHandle;
-                knownTetherFiles.clear();
-
-                // Indexar archivos que ya existían en la carpeta para no duplicar sesiones viejas
-                // (o cargar solo los últimos 3 si el usuario ya tomó fotos recién)
-                const existingEntries = [];
-                for await (const entry of dirHandle.values()) {
-                    if (entry.kind === 'file' && isTetherPhotoName(entry.name)) {
-                        const file = await entry.getFile();
-                        knownTetherFiles.set(entry.name, file.lastModified);
-                        existingEntries.push(file);
-                    }
-                }
-
-                tetherStatusBanner.classList.remove('hidden');
-                tetherFolderNameEl.textContent = `Carpeta: ${dirHandle.name}`;
-                tetherFolderBtnText.textContent = 'Canon Conectada';
-                tetherFolderBtn.classList.replace('bg-emerald-500/15', 'bg-emerald-600');
-                tetherFolderBtn.classList.replace('text-emerald-300', 'text-white');
-
-                if (tetherPollInterval) clearInterval(tetherPollInterval);
-                tetherPollInterval = setInterval(pollCanonDirectoryForNewShots, 1200);
-
-                showToast(`Vigilando "${dirHandle.name}". ¡Dispara tu Canon M50 Mark II por USB!`, 'success');
-            } catch (err) {
-                if (err && err.name !== 'AbortError') {
-                    console.error('Error al vincular carpeta Canon:', err);
-                    showToast('No se pudo vincular la carpeta de la cámara.', 'error');
-                }
-            }
-        }
-
-        function isTetherPhotoName(name) {
-            // Priorizamos JPG/PNG/WEBP que genera EOS Utility (evitamos archivos temporales .tmp o .cr3 pesados salvo que solo haya RAW)
-            return /\.(jpe?g|png|webp|heic)$/i.test(name || '');
-        }
-
-        async function pollCanonDirectoryForNewShots() {
-            if (!watchedDirHandle) return;
-            try {
-                const newlyCaptured = [];
-                for await (const entry of watchedDirHandle.values()) {
-                    if (entry.kind !== 'file' || !isTetherPhotoName(entry.name)) continue;
-
-                    const file = await entry.getFile();
-                    // Esperar a que Canon EOS Utility termine de escribir el archivo (tamaño > 0 y estable)
-                    if (!file || file.size === 0) continue;
-
-                    const prevModified = knownTetherFiles.get(entry.name);
-                    if (prevModified === undefined || file.lastModified > prevModified) {
-                        // Verificar estabilidad de escritura por 150ms
-                        await sleep(150);
-                        const verifiedFile = await entry.getFile();
-                        if (verifiedFile.size === file.size) {
-                            knownTetherFiles.set(entry.name, verifiedFile.lastModified);
-                            newlyCaptured.push(verifiedFile);
+                let settled = false;
+                const fallbackTimer = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        try { client.end(true); } catch (_) {}
+                        if (brokerIndex + 1 < MQTT_BROKERS.length) {
+                            connectSignalingBroker(brokerIndex + 1).then(resolve).catch(reject);
+                        } else {
+                            reject(new Error('No se pudo conectar al servidor de señalización.'));
                         }
                     }
-                }
+                }, 6500);
 
-                if (newlyCaptured.length > 0) {
-                    const autoSelect = tetherAutoSelectCheckbox ? tetherAutoSelectCheckbox.checked : true;
-                    for (const file of newlyCaptured) {
-                        const dataUrl = await readFileAsDataURL(file);
-                        const id = 'canon_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-                        // Insertar al inicio para ver la última toma de inmediato
-                        photos.unshift({
-                            id,
-                            name: file.name,
-                            size: file.size,
-                            type: file.type || 'image/jpeg',
-                            dataUrl,
-                            selected: autoSelect,
-                            file
-                        });
+                client.on('connect', () => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(fallbackTimer);
+                        signalingClient = client;
+                        resolve(client);
                     }
-                    // Actualizar lote activo si el modal QR está abierto
-                    if (!qrModal.classList.contains('hidden')) {
-                        currentBatchPhotos = photos.filter(p => p.selected);
-                    }
-                    renderGallery();
-                    showToast(`📸 Nueva foto recibida: ${newlyCaptured[newlyCaptured.length - 1].name}`, 'success');
-                }
-            } catch (err) {
-                console.warn('Error leyendo carpeta vigilada:', err);
-            }
-        }
-
-        function stopCanonFolderTethering() {
-            if (tetherPollInterval) {
-                clearInterval(tetherPollInterval);
-                tetherPollInterval = null;
-            }
-            watchedDirHandle = null;
-            tetherStatusBanner.classList.add('hidden');
-            tetherFolderBtnText.textContent = 'Canon USB (Carpeta en vivo)';
-            tetherFolderBtn.classList.replace('bg-emerald-600', 'bg-emerald-500/15');
-            tetherFolderBtn.classList.replace('text-white', 'text-emerald-300');
-            showToast('Captura en vivo detenida.', 'info');
-        }
-
-        async function detectCanonViaWebUSB() {
-            if (!('usb' in navigator)) {
-                showToast('WebUSB no está disponible aquí. Usa el botón verde "Canon USB (Carpeta en vivo)" con EOS Utility.', 'info');
-                return;
-            }
-            try {
-                // Canon Inc. USB Vendor ID = 0x04a9
-                const device = await navigator.usb.requestDevice({
-                    filters: [{ vendorId: 0x04a9 }]
                 });
-                const camName = device.productName || 'Canon EOS M50 Mark II';
-                showToast(`Cámara detectada por USB: ${camName}. Ahora vincula la carpeta de EOS Utility para recibir los disparos.`, 'success');
-                await startCanonFolderTethering();
-            } catch (err) {
-                if (err && err.name !== 'NotFoundError') {
-                    showToast('Si EOS Utility está abierto, Windows reserva el puerto USB. Usa directamente "Canon USB (Carpeta en vivo)".', 'info');
-                }
-            }
+
+                client.on('error', () => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(fallbackTimer);
+                        try { client.end(true); } catch (_) {}
+                        if (brokerIndex + 1 < MQTT_BROKERS.length) {
+                            connectSignalingBroker(brokerIndex + 1).then(resolve).catch(reject);
+                        } else {
+                            reject(new Error('Error de red en señalización P2P.'));
+                        }
+                    }
+                });
+            });
         }
 
         // ==================== INICIALIZACIÓN PEER EMISOR (HOST) ====================
-        function initHostPeer() {
-            return new Promise((resolve, reject) => {
-                if (hostPeer && !hostPeer.destroyed && hostPeerId) {
-                    resolve(hostPeerId);
-                    return;
-                }
+        async function initHostPeer() {
+            if (signalingClient && signalingClient.connected && hostRoomId) {
+                cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                cloudStatusText.textContent = 'Canal P2P listo';
+                return hostRoomId;
+            }
 
-                if (typeof Peer === 'undefined') {
-                    reject(new Error('No se pudo cargar la librería PeerJS.'));
-                    return;
-                }
+            cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+            cloudStatusText.textContent = 'Conectando canal P2P...';
 
+            const client = await connectSignalingBroker(0);
+            if (!hostRoomId) {
+                hostRoomId = 'sq' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+            }
+
+            const baseTopic = `snapqr/v1/${hostRoomId}`;
+            const clientJoinTopic = `${baseTopic}/join/#`;
+            const activePeers = new Map(); // clientId -> { pc, dc }
+
+            client.subscribe(clientJoinTopic, { qos: 1 });
+
+            client.on('reconnect', () => {
                 cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-                cloudStatusText.textContent = 'Conectando canal P2P...';
+                cloudStatusText.textContent = 'Reconectando P2P...';
+            });
 
-                const peer = new Peer(PEER_CONFIG);
-                hostPeer = peer;
+            client.on('connect', () => {
+                cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                cloudStatusText.textContent = 'Canal P2P listo';
+                client.subscribe(clientJoinTopic, { qos: 1 });
+            });
 
-                peer.on('open', (id) => {
-                    hostPeerId = id;
-                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-                    cloudStatusText.textContent = 'Canal P2P listo';
-                    if (hostKeepAliveInterval) clearInterval(hostKeepAliveInterval);
-                    hostKeepAliveInterval = setInterval(() => {
-                        if (peer && !peer.destroyed && peer.disconnected) {
-                            peer.reconnect();
+            client.on('message', async (topic, payloadBuffer) => {
+                if (!topic.startsWith(`${baseTopic}/join/`)) return;
+                const mobileId = topic.split('/').pop();
+                let msg;
+                try {
+                    msg = JSON.parse(payloadBuffer.toString());
+                } catch (_) {
+                    return;
+                }
+
+                if (msg.type === 'offer') {
+                    // Cerrar sesión previa si el mismo móvil reintenta
+                    if (activePeers.has(mobileId)) {
+                        try { activePeers.get(mobileId).pc.close(); } catch (_) {}
+                    }
+
+                    const pc = new RTCPeerConnection(RTC_CONFIG);
+                    const replyTopic = `${baseTopic}/host/${mobileId}`;
+                    activePeers.set(mobileId, { pc, dc: null });
+
+                    pc.onicecandidate = (ev) => {
+                        if (ev.candidate) {
+                            client.publish(replyTopic, JSON.stringify({
+                                type: 'candidate',
+                                candidate: ev.candidate
+                            }));
                         }
-                    }, 5000);
-                    resolve(id);
-                });
+                    };
 
-                // Escuchar conexiones entrantes de celulares que escaneen el QR
-                peer.on('connection', (conn) => {
-                    handleIncomingMobileConnection(conn);
-                });
+                    pc.ondatachannel = (ev) => {
+                        const dc = ev.channel;
+                        activePeers.set(mobileId, { pc, dc });
+                        const wrappedConn = createRtcChannelWrapper(dc);
+                        handleIncomingMobileConnection(wrappedConn);
+                    };
 
-                peer.on('disconnected', () => {
-                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+                    const answer = await pc.createAnswer();
+                    await pc.setLocalDescription(answer);
+
+                    client.publish(replyTopic, JSON.stringify({
+                        type: 'answer',
+                        sdp: pc.localDescription
+                    }));
+                } else if (msg.type === 'candidate' && msg.candidate) {
+                    const entry = activePeers.get(mobileId);
+                    if (entry && entry.pc) {
+                        try {
+                            await entry.pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+                        } catch (_) {}
+                    }
+                }
+            });
+
+            cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            cloudStatusText.textContent = 'Canal P2P listo';
+            return hostRoomId;
+        }
+
+        function createRtcChannelWrapper(dc) {
+            const listeners = { open: [], data: [], close: [], error: [] };
+            dc.onopen = () => listeners.open.forEach(fn => fn());
+            dc.onclose = () => listeners.close.forEach(fn => fn());
+            dc.onerror = (e) => listeners.error.forEach(fn => fn(e));
+            dc.onmessage = (e) => {
+                try {
+                    const parsed = JSON.parse(e.data);
+                    listeners.data.forEach(fn => fn(parsed));
+                } catch (_) {}
+            };
+            return {
+                get open() { return dc.readyState === 'open'; },
+                dataChannel: dc,
+                send(obj) {
+                    if (dc.readyState === 'open') {
+                        dc.send(JSON.stringify(obj));
+                    }
+                },
+                on(event, fn) {
+                    if (listeners[event]) listeners[event].push(fn);
+                }
+            };
+        }
+
         // Maneja la transferencia hacia el celular conectado usando fragmentos de 32 KB (compatible con Samsung Browser)
         function handleIncomingMobileConnection(conn) {
             updateHostModalStatus('connecting', 'Celular conectado, preparando envío...', 5);
@@ -816,143 +831,157 @@
             };
 
             try {
-                if (typeof Peer === 'undefined') {
-                    throw new Error('No se pudo cargar el módulo de conexión directa.');
-                }
-
-                const clientPeer = new Peer(PEER_CONFIG);
+                const client = await connectSignalingBroker(0);
+                const mobileId = 'm_' + Math.random().toString(36).substring(2, 9);
+                const baseTopic = `snapqr/v1/${targetPeerId}`;
+                const hostReplyTopic = `${baseTopic}/host/${mobileId}`;
+                const joinTopic = `${baseTopic}/join/${mobileId}`;
 
                 connectionTimeout = setTimeout(() => {
                     if (!transferCompleted && receivedFiles.length === 0 && incomingChunks.size === 0) {
                         showMobileFailure('Tiempo de espera agotado. Verifica que la pantalla con el QR siga abierta y ambos tengan internet.');
                     }
-                }, 30000);
+                }, 25000);
 
-                const connectToHost = () => {
-                    mobileLoadingTitle.textContent = 'Conectando con el emisor...';
-                    mobileLoadingSubtitle.textContent = 'Negociando ruta directa (STUN/TURN)';
+                mobileLoadingTitle.textContent = 'Conectando con el emisor...';
+                mobileLoadingSubtitle.textContent = 'Negociando ruta directa (STUN/TURN)';
 
-                    const conn = clientPeer.connect(targetPeerId, {
-                        reliable: true
-                    });
-                    activeConn = conn;
+                const pc = new RTCPeerConnection(RTC_CONFIG);
+                const dc = pc.createDataChannel('snapqr-files', { ordered: true });
+                const conn = createRtcChannelWrapper(dc);
+                activeConn = conn;
 
-                    conn.on('open', () => {
-                        mobileLoadingTitle.textContent = '¡Conectado! Recibiendo fotos...';
-                        mobileLoadingSubtitle.textContent = 'Descargando en calidad original';
-                        mobileProgressWrapper.classList.remove('hidden');
-                        try { conn.send({ type: 'ping' }); } catch (_) {}
-                    });
-
-                    conn.on('data', (data) => {
-                        if (!data || typeof data !== 'object') return;
-
-                        if (data.type === 'error') {
-                            showMobileFailure(data.message || 'El emisor canceló el envío.');
-                            return;
-                        }
-
-                        if (data.type === 'meta') {
-                            expectedTotal = data.total || (data.files ? data.files.length : 0);
-                            mobilePhotoCount.textContent = `Recibiendo ${expectedTotal}...`;
-                            mobileLoadingTitle.textContent = `Recibiendo ${expectedTotal} ${expectedTotal === 1 ? 'foto' : 'fotos'}...`;
-                            return;
-                        }
-
-                        if (data.type === 'file_start') {
-                            incomingChunks.set(data.index, {
-                                name: data.name || `foto_${data.index + 1}.jpg`,
-                                mime: data.mime || 'image/jpeg',
-                                totalChunks: data.totalChunks || 1,
-                                chunks: new Array(data.totalChunks || 1)
-                            });
-                            return;
-                        }
-
-                        if (data.type === 'file_chunk') {
-                            const entry = incomingChunks.get(data.index);
-                            if (entry) {
-                                entry.chunks[data.chunkIndex] = data.chunk;
-                                const totalRef = expectedTotal || 1;
-                                const fileFrac = (data.chunkIndex + 1) / entry.totalChunks;
-                                const overallPct = Math.min(99, Math.round(((receivedFiles.length + fileFrac) / totalRef) * 100));
-                                mobileProgressBar.style.width = `${overallPct}%`;
-                                mobileProgressText.textContent = `Foto ${receivedFiles.length + 1} de ${totalRef} (${overallPct}%)`;
-                            }
-                            return;
-                        }
-
-                        if (data.type === 'file_end') {
-                            const entry = incomingChunks.get(data.index);
-                            if (entry) {
-                                const fullDataUrl = entry.chunks.join('');
-                                const blob = dataUrlToBlob(fullDataUrl);
-                                const objectUrl = URL.createObjectURL(blob);
-
-                                receivedFiles.push({
-                                    index: data.index,
-                                    name: entry.name,
-                                    mime: entry.mime,
-                                    size: blob.size,
-                                    blob,
-                                    objectUrl
-                                });
-                                incomingChunks.delete(data.index);
-                            }
-                            return;
-                        }
-
-                        if (data.type === 'complete') {
-                            transferCompleted = true;
-                            clearTimeout(connectionTimeout);
-                            try { conn.send({ type: 'ack_complete' }); } catch (e) {}
-
-                            renderReceivedPhotosOnMobile(
-                                receivedFiles,
-                                mobileLoading,
-                                mobileGalleryWrapper,
-                                mobilePhotosList,
-                                mobilePhotoCount,
-                                mobileZipContainer
-                            );
-                        }
-                    });
-
-                    conn.on('close', () => {
-                        if (!transferCompleted && receivedFiles.length > 0) {
-                            transferCompleted = true;
-                            clearTimeout(connectionTimeout);
-                            renderReceivedPhotosOnMobile(
-                                receivedFiles,
-                                mobileLoading,
-                                mobileGalleryWrapper,
-                                mobilePhotosList,
-                                mobilePhotoCount,
-                                mobileZipContainer
-                            );
-                        } else if (!transferCompleted) {
-                            showMobileFailure('La conexión con el emisor se cerró antes de completar el envío.');
-                        }
-                    });
-
-                    conn.on('error', (err) => {
-                        console.error('Error en conexión cliente P2P:', err);
-                        showMobileFailure('No se pudo establecer el túnel directo con el emisor.');
-                    });
+                pc.onicecandidate = (ev) => {
+                    if (ev.candidate) {
+                        client.publish(joinTopic, JSON.stringify({
+                            type: 'candidate',
+                            candidate: ev.candidate
+                        }));
+                    }
                 };
 
-                clientPeer.on('open', () => {
-                    connectToHost();
-                });
+                client.subscribe(hostReplyTopic, { qos: 1 });
+                client.on('message', async (topic, payloadBuffer) => {
+                    if (topic !== hostReplyTopic) return;
+                    let msg;
+                    try { msg = JSON.parse(payloadBuffer.toString()); } catch (_) { return; }
 
-                clientPeer.on('error', (err) => {
-                    console.error('Error PeerJS móvil:', err);
-                    if (err && err.type === 'peer-unavailable') {
-                        showMobileFailure('El código QR ya no está activo porque se cerró la pantalla del emisor.');
-                    } else if (!activeConn) {
-                        showMobileFailure('Error de red al conectar con el emisor.');
+                    if (msg.type === 'answer' && msg.sdp) {
+                        await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+                    } else if (msg.type === 'candidate' && msg.candidate) {
+                        try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (_) {}
                     }
                 });
+
+                conn.on('open', () => {
+                    mobileLoadingTitle.textContent = '¡Conectado! Recibiendo fotos...';
+                    mobileLoadingSubtitle.textContent = 'Descargando en calidad original';
+                    mobileProgressWrapper.classList.remove('hidden');
+                    try { conn.send({ type: 'ping' }); } catch (_) {}
+                });
+
+                conn.on('data', (data) => {
+                    if (!data || typeof data !== 'object') return;
+
+                    if (data.type === 'error') {
+                        showMobileFailure(data.message || 'El emisor canceló el envío.');
+                        return;
+                    }
+
+                    if (data.type === 'meta') {
+                        expectedTotal = data.total || (data.files ? data.files.length : 0);
+                        mobilePhotoCount.textContent = `Recibiendo ${expectedTotal}...`;
+                        mobileLoadingTitle.textContent = `Recibiendo ${expectedTotal} ${expectedTotal === 1 ? 'foto' : 'fotos'}...`;
+                        return;
+                    }
+
+                    if (data.type === 'file_start') {
+                        incomingChunks.set(data.index, {
+                            name: data.name || `foto_${data.index + 1}.jpg`,
+                            mime: data.mime || 'image/jpeg',
+                            totalChunks: data.totalChunks || 1,
+                            chunks: new Array(data.totalChunks || 1)
+                        });
+                        return;
+                    }
+
+                    if (data.type === 'file_chunk') {
+                        const entry = incomingChunks.get(data.index);
+                        if (entry) {
+                            entry.chunks[data.chunkIndex] = data.chunk;
+                            const totalRef = expectedTotal || 1;
+                            const fileFrac = (data.chunkIndex + 1) / entry.totalChunks;
+                            const overallPct = Math.min(99, Math.round(((receivedFiles.length + fileFrac) / totalRef) * 100));
+                            mobileProgressBar.style.width = `${overallPct}%`;
+                            mobileProgressText.textContent = `Foto ${receivedFiles.length + 1} de ${totalRef} (${overallPct}%)`;
+                        }
+                        return;
+                    }
+
+                    if (data.type === 'file_end') {
+                        const entry = incomingChunks.get(data.index);
+                        if (entry) {
+                            const fullDataUrl = entry.chunks.join('');
+                            const blob = dataUrlToBlob(fullDataUrl);
+                            const objectUrl = URL.createObjectURL(blob);
+
+                            receivedFiles.push({
+                                index: data.index,
+                                name: entry.name,
+                                mime: entry.mime,
+                                size: blob.size,
+                                blob,
+                                objectUrl
+                            });
+                            incomingChunks.delete(data.index);
+                        }
+                        return;
+                    }
+
+                    if (data.type === 'complete') {
+                        transferCompleted = true;
+                        clearTimeout(connectionTimeout);
+                        try { conn.send({ type: 'ack_complete' }); } catch (e) {}
+
+                        renderReceivedPhotosOnMobile(
+                            receivedFiles,
+                            mobileLoading,
+                            mobileGalleryWrapper,
+                            mobilePhotosList,
+                            mobilePhotoCount,
+                            mobileZipContainer
+                        );
+                    }
+                });
+
+                conn.on('close', () => {
+                    if (!transferCompleted && receivedFiles.length > 0) {
+                        transferCompleted = true;
+                        clearTimeout(connectionTimeout);
+                        renderReceivedPhotosOnMobile(
+                            receivedFiles,
+                            mobileLoading,
+                            mobileGalleryWrapper,
+                            mobilePhotosList,
+                            mobilePhotoCount,
+                            mobileZipContainer
+                        );
+                    } else if (!transferCompleted) {
+                        showMobileFailure('La conexión con el emisor se cerró antes de completar el envío.');
+                    }
+                });
+
+                conn.on('error', () => {
+                    showMobileFailure('No se pudo establecer el túnel directo con el emisor.');
+                });
+
+                // Crear y publicar oferta WebRTC inmediatamente
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                client.publish(joinTopic, JSON.stringify({
+                    type: 'offer',
+                    sdp: pc.localDescription
+                }), { qos: 1 });
 
             } catch (error) {
                 showMobileFailure(error.message || 'Error inesperado al iniciar recepción.');
