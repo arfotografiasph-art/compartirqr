@@ -144,6 +144,10 @@
                     <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="cloud-status-dot"></span>
                     <span id="cloud-status-text">Iniciando canal P2P...</span>
                 </div>
+                <button id="tether-folder-btn" title="Sincronizar automáticamente las fotos que guarda Canon EOS Utility por USB" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span id="tether-folder-btn-text">Canon USB (Carpeta en vivo)</span>
+                </button>
                 <button id="download-html-btn" title="Guardar como index.html para subir a GitHub Pages" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition">
                     <i data-lucide="file-code" class="w-4 h-4"></i>
                     <span>Descargar index.html</span>
@@ -154,6 +158,29 @@
                 </button>
             </div>
         </header>
+
+        <!-- Barra de estado Tethering Canon M50 Mark II -->
+        <div id="tether-status-banner" class="hidden mt-4 bg-emerald-950/40 border border-emerald-500/30 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                <div>
+                    <p class="text-xs sm:text-sm font-semibold text-emerald-200 flex items-center gap-2">
+                        <span>Canon EOS M50 Mark II — Captura en vivo activa</span>
+                        <span id="tether-folder-name" class="text-[11px] font-normal px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300"></span>
+                    </p>
+                    <p class="text-[11px] text-emerald-300/80">Cada foto que dispares con tu cámara por USB se cargará y seleccionará automáticamente aquí.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <label class="flex items-center gap-1.5 text-xs text-zinc-200 cursor-pointer select-none">
+                    <input type="checkbox" id="tether-auto-select" checked class="rounded border-zinc-700 bg-zinc-900 text-indigo-500 focus:ring-indigo-500">
+                    <span>Auto-seleccionar nuevas</span>
+                </label>
+                <button type="button" id="stop-tether-btn" class="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-red-950/70 text-zinc-300 hover:text-red-300 border border-zinc-700/80 text-xs font-medium transition">
+                    Detener vigilancia
+                </button>
+            </div>
+        </div>
 
         <!-- Zona de carga (Dropzone) -->
         <section class="mt-6">
@@ -180,6 +207,19 @@
                     </svg>
                     <span>Seleccionar fotos desde el dispositivo</span>
                 </button>
+                <div class="mt-4 pt-3 border-t border-zinc-800/70 flex flex-wrap items-center justify-center gap-3 text-[11px] text-zinc-400">
+                    <span class="flex items-center gap-1.5 text-zinc-300">
+                        <i data-lucide="usb" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <strong>Canon M50 Mark II por USB:</strong>
+                    </span>
+                    <button type="button" id="dropzone-tether-btn" class="text-emerald-400 hover:text-emerald-300 underline underline-offset-2 font-medium">
+                        Vincular carpeta de Canon EOS Utility
+                    </button>
+                    <span>•</span>
+                    <button type="button" id="webusb-canon-btn" class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 font-medium">
+                        Detectar cámara por WebUSB
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -387,8 +427,153 @@
         const copyBtnText = document.getElementById('copy-btn-text');
         const modalDirectDownloadBtn = document.getElementById('modal-direct-download-btn');
         const downloadHtmlBtn = document.getElementById('download-html-btn');
+        const tetherFolderBtn = document.getElementById('tether-folder-btn');
+        const tetherFolderBtnText = document.getElementById('tether-folder-btn-text');
+        const dropzoneTetherBtn = document.getElementById('dropzone-tether-btn');
+        const webusbCanonBtn = document.getElementById('webusb-canon-btn');
+        const tetherStatusBanner = document.getElementById('tether-status-banner');
+        const tetherFolderNameEl = document.getElementById('tether-folder-name');
+        const tetherAutoSelectCheckbox = document.getElementById('tether-auto-select');
+        const stopTetherBtn = document.getElementById('stop-tether-btn');
 
         let currentDownloadUrl = '';
+        let watchedDirHandle = null;
+        let tetherPollInterval = null;
+        const knownTetherFiles = new Map(); // filename -> lastModified
+
+        // ==================== TETHERING CANON M50 MARK II (USB + CARPETA EN VIVO) ====================
+        async function startCanonFolderTethering() {
+            if (!('showDirectoryPicker' in window)) {
+                showToast('Tu navegador no soporta carpetas en vivo. Usa Google Chrome o Microsoft Edge en PC/Mac.', 'error');
+                return;
+            }
+
+            try {
+                const dirHandle = await window.showDirectoryPicker({
+                    id: 'canon-eos-m50-tether',
+                    mode: 'read'
+                });
+
+                watchedDirHandle = dirHandle;
+                knownTetherFiles.clear();
+
+                // Indexar archivos que ya existían en la carpeta para no duplicar sesiones viejas
+                // (o cargar solo los últimos 3 si el usuario ya tomó fotos recién)
+                const existingEntries = [];
+                for await (const entry of dirHandle.values()) {
+                    if (entry.kind === 'file' && isTetherPhotoName(entry.name)) {
+                        const file = await entry.getFile();
+                        knownTetherFiles.set(entry.name, file.lastModified);
+                        existingEntries.push(file);
+                    }
+                }
+
+                tetherStatusBanner.classList.remove('hidden');
+                tetherFolderNameEl.textContent = `Carpeta: ${dirHandle.name}`;
+                tetherFolderBtnText.textContent = 'Canon Conectada';
+                tetherFolderBtn.classList.replace('bg-emerald-500/15', 'bg-emerald-600');
+                tetherFolderBtn.classList.replace('text-emerald-300', 'text-white');
+
+                if (tetherPollInterval) clearInterval(tetherPollInterval);
+                tetherPollInterval = setInterval(pollCanonDirectoryForNewShots, 1200);
+
+                showToast(`Vigilando "${dirHandle.name}". ¡Dispara tu Canon M50 Mark II por USB!`, 'success');
+            } catch (err) {
+                if (err && err.name !== 'AbortError') {
+                    console.error('Error al vincular carpeta Canon:', err);
+                    showToast('No se pudo vincular la carpeta de la cámara.', 'error');
+                }
+            }
+        }
+
+        function isTetherPhotoName(name) {
+            // Priorizamos JPG/PNG/WEBP que genera EOS Utility (evitamos archivos temporales .tmp o .cr3 pesados salvo que solo haya RAW)
+            return /\.(jpe?g|png|webp|heic)$/i.test(name || '');
+        }
+
+        async function pollCanonDirectoryForNewShots() {
+            if (!watchedDirHandle) return;
+            try {
+                const newlyCaptured = [];
+                for await (const entry of watchedDirHandle.values()) {
+                    if (entry.kind !== 'file' || !isTetherPhotoName(entry.name)) continue;
+
+                    const file = await entry.getFile();
+                    // Esperar a que Canon EOS Utility termine de escribir el archivo (tamaño > 0 y estable)
+                    if (!file || file.size === 0) continue;
+
+                    const prevModified = knownTetherFiles.get(entry.name);
+                    if (prevModified === undefined || file.lastModified > prevModified) {
+                        // Verificar estabilidad de escritura por 150ms
+                        await sleep(150);
+                        const verifiedFile = await entry.getFile();
+                        if (verifiedFile.size === file.size) {
+                            knownTetherFiles.set(entry.name, verifiedFile.lastModified);
+                            newlyCaptured.push(verifiedFile);
+                        }
+                    }
+                }
+
+                if (newlyCaptured.length > 0) {
+                    const autoSelect = tetherAutoSelectCheckbox ? tetherAutoSelectCheckbox.checked : true;
+                    for (const file of newlyCaptured) {
+                        const dataUrl = await readFileAsDataURL(file);
+                        const id = 'canon_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+                        // Insertar al inicio para ver la última toma de inmediato
+                        photos.unshift({
+                            id,
+                            name: file.name,
+                            size: file.size,
+                            type: file.type || 'image/jpeg',
+                            dataUrl,
+                            selected: autoSelect,
+                            file
+                        });
+                    }
+                    // Actualizar lote activo si el modal QR está abierto
+                    if (!qrModal.classList.contains('hidden')) {
+                        currentBatchPhotos = photos.filter(p => p.selected);
+                    }
+                    renderGallery();
+                    showToast(`📸 Nueva foto recibida: ${newlyCaptured[newlyCaptured.length - 1].name}`, 'success');
+                }
+            } catch (err) {
+                console.warn('Error leyendo carpeta vigilada:', err);
+            }
+        }
+
+        function stopCanonFolderTethering() {
+            if (tetherPollInterval) {
+                clearInterval(tetherPollInterval);
+                tetherPollInterval = null;
+            }
+            watchedDirHandle = null;
+            tetherStatusBanner.classList.add('hidden');
+            tetherFolderBtnText.textContent = 'Canon USB (Carpeta en vivo)';
+            tetherFolderBtn.classList.replace('bg-emerald-600', 'bg-emerald-500/15');
+            tetherFolderBtn.classList.replace('text-white', 'text-emerald-300');
+            showToast('Captura en vivo detenida.', 'info');
+        }
+
+        async function detectCanonViaWebUSB() {
+            if (!('usb' in navigator)) {
+                showToast('WebUSB no está disponible aquí. Usa el botón verde "Canon USB (Carpeta en vivo)" con EOS Utility.', 'info');
+                return;
+            }
+            try {
+                // Canon Inc. USB Vendor ID = 0x04a9
+                const device = await navigator.usb.requestDevice({
+                    filters: [{ vendorId: 0x04a9 }]
+                });
+                const camName = device.productName || 'Canon EOS M50 Mark II';
+                showToast(`Cámara detectada por USB: ${camName}. Ahora vincula la carpeta de EOS Utility para recibir los disparos.`, 'success');
+                await startCanonFolderTethering();
+            } catch (err) {
+                if (err && err.name !== 'NotFoundError') {
+                    showToast('Si EOS Utility está abierto, Windows reserva el puerto USB. Usa directamente "Canon USB (Carpeta en vivo)".', 'info');
+                }
+            }
+        }
 
         // ==================== INICIALIZACIÓN PEER EMISOR (HOST) ====================
         function initHostPeer() {
@@ -1246,8 +1431,19 @@
 
         // Dropzone clics, tap y teclado
         dropzone.addEventListener('click', (e) => {
+            if (e.target.closest('#dropzone-tether-btn') || e.target.closest('#webusb-canon-btn')) return;
             openDeviceFilePicker(e);
         });
+        if (tetherFolderBtn) tetherFolderBtn.addEventListener('click', startCanonFolderTethering);
+        if (dropzoneTetherBtn) dropzoneTetherBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startCanonFolderTethering();
+        });
+        if (webusbCanonBtn) webusbCanonBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            detectCanonViaWebUSB();
+        });
+        if (stopTetherBtn) stopTetherBtn.addEventListener('click', stopCanonFolderTethering);
         if (selectPhotosBtn) {
             selectPhotosBtn.addEventListener('click', (e) => {
                 openDeviceFilePicker(e);
