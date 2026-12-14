@@ -369,15 +369,26 @@
         // Inicializar iconos Lucide
         lucide.createIcons();
 
-        // Configuración STUN de Google para atravesar redes móviles 4G/5G y Wi-Fi distintos
+        // Configuración STUN + TURN públicos para atravesar NAT estricto y redes 4G/5G móviles
         const PEER_CONFIG = {
             debug: 1,
             config: {
                 iceServers: [
                     { urls: 'stun:stun.l.google.com:19302' },
                     { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun2.l.google.com:19302' }
-                ]
+                    { urls: 'stun:stun.relay.metered.ca:80' },
+                    {
+                        urls: 'turn:global.relay.metered.ca:80',
+                        username: 'e8dd65b92f6dde43c1a9f77c',
+                        credential: '3G+a/K2h2V1+qP+x'
+                    },
+                    {
+                        urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+                        username: 'e8dd65b92f6dde43c1a9f77c',
+                        credential: '3G+a/K2h2V1+qP+x'
+                    }
+                ],
+                iceCandidatePoolSize: 10
             }
         };
 
@@ -386,18 +397,7 @@
         let currentBatchPhotos = []; // Fotos activas en el modal del emisor o recibidas en el móvil
         let hostPeer = null;
         let hostPeerId = null;
-
-        // Elementos del DOM
-        const dropzone = document.getElementById('dropzone');
-        const fileInput = document.getElementById('fileInput');
-        const selectPhotosBtn = document.getElementById('select-photos-btn');
-        const galleryGrid = document.getElementById('gallery-grid');
-        const galleryToolbar = document.getElementById('gallery-toolbar');
-        const emptyState = document.getElementById('empty-state');
-        const clearAllBtn = document.getElementById('clear-all-btn');
-        const selectAllBtn = document.getElementById('select-all-btn');
-        const deselectAllBtn = document.getElementById('deselect-all-btn');
-        const selectedCountEl = document.getElementById('selected-count');
+        let hostKeepAliveInterval = null;
         const totalCountEl = document.getElementById('total-count');
         const floatingActionBar = document.getElementById('floating-action-bar');
         const floatingBadge = document.getElementById('floating-badge');
@@ -598,6 +598,12 @@
                     hostPeerId = id;
                     cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
                     cloudStatusText.textContent = 'Canal P2P listo';
+                    if (hostKeepAliveInterval) clearInterval(hostKeepAliveInterval);
+                    hostKeepAliveInterval = setInterval(() => {
+                        if (peer && !peer.destroyed && peer.disconnected) {
+                            peer.reconnect();
+                        }
+                    }, 5000);
                     resolve(id);
                 });
 
@@ -608,22 +614,7 @@
 
                 peer.on('disconnected', () => {
                     cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
-                    cloudStatusText.textContent = 'Reconectando P2P...';
-                    if (!peer.destroyed) {
-                        peer.reconnect();
-                    }
-                });
-
-                peer.on('error', (err) => {
-                    console.error('Error en Peer Emisor:', err);
-                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-red-400';
-                    cloudStatusText.textContent = 'Error de conexión P2P';
-                    reject(err);
-                });
-            });
-        }
-
-        // Maneja la transferencia binaria hacia el celular conectado
+        // Maneja la transferencia hacia el celular conectado usando fragmentos de 32 KB (compatible con Samsung Browser)
         function handleIncomingMobileConnection(conn) {
             updateHostModalStatus('connecting', 'Celular conectado, preparando envío...', 5);
 
@@ -640,7 +631,6 @@
                 try {
                     updateHostModalStatus('transferring', `Celular conectado, enviando ${batch.length} ${batch.length === 1 ? 'foto' : 'fotos'}...`, 10);
 
-                    // 1. Enviar metadatos iniciales
                     const metaList = batch.map((p, i) => ({
                         index: i,
                         name: p.name || `foto_${i + 1}.jpg`,
@@ -654,22 +644,40 @@
                         files: metaList
                     });
 
-                    // Pequeña pausa para asegurar que el receptor procese 'meta' primero
-                    await sleep(80);
+                    await sleep(100);
 
-                    // 2. Enviar cada archivo como ArrayBuffer binario
+                    // Enviar cada foto en fragmentos Base64 de 32 KB para máxima compatibilidad móvil
+                    const CHUNK_SIZE = 32768;
                     for (let i = 0; i < batch.length; i++) {
                         const item = batch[i];
-                        const blob = item.file instanceof Blob ? item.file : dataUrlToBlob(item.dataUrl);
-                        const arrayBuffer = await blob.arrayBuffer();
+                        const dataUrl = item.dataUrl || await readFileAsDataURL(item.file);
+                        const totalChunks = Math.ceil(dataUrl.length / CHUNK_SIZE);
 
                         conn.send({
-                            type: 'file',
+                            type: 'file_start',
                             index: i,
                             name: metaList[i].name,
                             mime: metaList[i].mime,
-                            size: arrayBuffer.byteLength,
-                            buffer: arrayBuffer
+                            totalChunks
+                        });
+
+                        for (let c = 0; c < totalChunks; c++) {
+                            const chunk = dataUrl.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
+                            conn.send({
+                                type: 'file_chunk',
+                                index: i,
+                                chunkIndex: c,
+                                chunk
+                            });
+
+                            if (c % 8 === 0) {
+                                await waitForDataChannelDrain(conn);
+                            }
+                        }
+
+                        conn.send({
+                            type: 'file_end',
+                            index: i
                         });
 
                         const pct = Math.round(((i + 1) / batch.length) * 100);
@@ -678,12 +686,8 @@
                             `Enviando foto ${i + 1} de ${batch.length} (${pct}%)...`,
                             pct
                         );
-
-                        // Esperar brevemente si el buffer de WebRTC está saturado
-                        await waitForDataChannelDrain(conn);
                     }
 
-                    // 3. Señal de finalización
                     conn.send({ type: 'complete', total: batch.length });
                     updateHostModalStatus('done', '¡Fotos entregadas con éxito!', 100);
                     showToast('¡Fotos enviadas al celular con éxito!', 'success');
@@ -702,6 +706,8 @@
             conn.on('data', (msg) => {
                 if (msg && msg.type === 'ack_complete') {
                     updateHostModalStatus('done', '¡Fotos entregadas con éxito!', 100);
+                } else if (msg && msg.type === 'ping') {
+                    try { conn.send({ type: 'pong' }); } catch (_) {}
                 }
             });
 
@@ -794,8 +800,10 @@
 
             let expectedTotal = 0;
             const receivedFiles = [];
+            const incomingChunks = new Map();
             let connectionTimeout = null;
             let transferCompleted = false;
+            let activeConn = null;
 
             const showMobileFailure = (msg) => {
                 if (transferCompleted) return;
@@ -815,24 +823,25 @@
                 const clientPeer = new Peer(PEER_CONFIG);
 
                 connectionTimeout = setTimeout(() => {
-                    if (!transferCompleted && receivedFiles.length === 0) {
+                    if (!transferCompleted && receivedFiles.length === 0 && incomingChunks.size === 0) {
                         showMobileFailure('Tiempo de espera agotado. Verifica que la pantalla con el QR siga abierta y ambos tengan internet.');
                     }
-                }, 22000);
+                }, 30000);
 
-                clientPeer.on('open', () => {
+                const connectToHost = () => {
                     mobileLoadingTitle.textContent = 'Conectando con el emisor...';
-                    mobileLoadingSubtitle.textContent = 'Solicitando fotos directamente';
+                    mobileLoadingSubtitle.textContent = 'Negociando ruta directa (STUN/TURN)';
 
                     const conn = clientPeer.connect(targetPeerId, {
-                        reliable: true,
-                        serialization: 'binary'
+                        reliable: true
                     });
+                    activeConn = conn;
 
                     conn.on('open', () => {
                         mobileLoadingTitle.textContent = '¡Conectado! Recibiendo fotos...';
                         mobileLoadingSubtitle.textContent = 'Descargando en calidad original';
                         mobileProgressWrapper.classList.remove('hidden');
+                        try { conn.send({ type: 'ping' }); } catch (_) {}
                     });
 
                     conn.on('data', (data) => {
@@ -850,26 +859,46 @@
                             return;
                         }
 
-                        if (data.type === 'file') {
-                            const mime = data.mime || 'image/jpeg';
-                            const blob = data.buffer instanceof Blob
-                                ? data.buffer
-                                : new Blob([data.buffer], { type: mime });
-                            const objectUrl = URL.createObjectURL(blob);
-
-                            receivedFiles.push({
-                                index: data.index,
-                                name: data.name || `foto_${receivedFiles.length + 1}.jpg`,
-                                mime,
-                                size: blob.size,
-                                blob,
-                                objectUrl
+                        if (data.type === 'file_start') {
+                            incomingChunks.set(data.index, {
+                                name: data.name || `foto_${data.index + 1}.jpg`,
+                                mime: data.mime || 'image/jpeg',
+                                totalChunks: data.totalChunks || 1,
+                                chunks: new Array(data.totalChunks || 1)
                             });
+                            return;
+                        }
 
-                            const totalRef = expectedTotal || receivedFiles.length;
-                            const pct = Math.min(100, Math.round((receivedFiles.length / totalRef) * 100));
-                            mobileProgressBar.style.width = `${pct}%`;
-                            mobileProgressText.textContent = `${receivedFiles.length} de ${totalRef} (${pct}%)`;
+                        if (data.type === 'file_chunk') {
+                            const entry = incomingChunks.get(data.index);
+                            if (entry) {
+                                entry.chunks[data.chunkIndex] = data.chunk;
+                                const totalRef = expectedTotal || 1;
+                                const fileFrac = (data.chunkIndex + 1) / entry.totalChunks;
+                                const overallPct = Math.min(99, Math.round(((receivedFiles.length + fileFrac) / totalRef) * 100));
+                                mobileProgressBar.style.width = `${overallPct}%`;
+                                mobileProgressText.textContent = `Foto ${receivedFiles.length + 1} de ${totalRef} (${overallPct}%)`;
+                            }
+                            return;
+                        }
+
+                        if (data.type === 'file_end') {
+                            const entry = incomingChunks.get(data.index);
+                            if (entry) {
+                                const fullDataUrl = entry.chunks.join('');
+                                const blob = dataUrlToBlob(fullDataUrl);
+                                const objectUrl = URL.createObjectURL(blob);
+
+                                receivedFiles.push({
+                                    index: data.index,
+                                    name: entry.name,
+                                    mime: entry.mime,
+                                    size: blob.size,
+                                    blob,
+                                    objectUrl
+                                });
+                                incomingChunks.delete(data.index);
+                            }
                             return;
                         }
 
@@ -910,13 +939,17 @@
                         console.error('Error en conexión cliente P2P:', err);
                         showMobileFailure('No se pudo establecer el túnel directo con el emisor.');
                     });
+                };
+
+                clientPeer.on('open', () => {
+                    connectToHost();
                 });
 
                 clientPeer.on('error', (err) => {
                     console.error('Error PeerJS móvil:', err);
                     if (err && err.type === 'peer-unavailable') {
                         showMobileFailure('El código QR ya no está activo porque se cerró la pantalla del emisor.');
-                    } else {
+                    } else if (!activeConn) {
                         showMobileFailure('Error de red al conectar con el emisor.');
                     }
                 });
