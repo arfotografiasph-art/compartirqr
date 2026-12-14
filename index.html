@@ -28,20 +28,30 @@
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        surface: {
+                            DEFAULT: '#09090b',
+                            card: '#111114',
+                        },
+                        accent: {
+                            DEFAULT: '#6366f1',
+                            hover: '#4f46e5',
+                        }
                     }
                 }
             }
         }
     </script>
 </head>
-<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+<body class="bg-[#09090b] text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-[#6366f1] selection:text-white">
 
-    <!-- ==================== VISTA RECEPTORA MÓVIL (CUANDO SE ESCANEA EL QR) ==================== -->
-    <div id="mobile-receiver-view" class="hidden min-h-screen flex-col items-center justify-between p-5 max-w-lg mx-auto w-full">
-        <header class="w-full flex items-center justify-between py-3 border-b border-zinc-800/80">
+    <!-- ==================== VISTA DE RECEPCIÓN MÓVIL (AL ESCANEAR QR) ==================== -->
+    <div id="mobile-receiver-view" class="hidden flex-col items-center justify-between min-h-screen max-w-lg mx-auto w-full px-4 py-6">
+        <header class="w-full flex items-center justify-between pb-4 border-b border-zinc-800/80">
             <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                    <i data-lucide="qr-code" class="w-5 h-5"></i>
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="qr-code" class="w-5 h-5 text-white"></i>
                 </div>
                 <span class="font-bold text-lg tracking-tight text-white">SnapQR</span>
             </div>
@@ -147,35 +157,46 @@
 
         <!-- Zona de carga (Dropzone) -->
         <section class="mt-6">
-            <div id="dropzone" role="button" tabindex="0" class="group relative border-2 border-dashed border-zinc-800 hover:border-indigo-500/70 bg-zinc-900/40 hover:bg-zinc-900/70 rounded-3xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-200">
-                <input type="file" id="file-input" accept="image/*" multiple class="hidden">
-                <div class="w-14 h-14 mx-auto rounded-2xl bg-zinc-800/80 group-hover:bg-indigo-600/20 group-hover:scale-105 text-zinc-300 group-hover:text-indigo-400 flex items-center justify-center transition-all duration-200 mb-4">
-                    <i data-lucide="image-plus" class="w-7 h-7"></i>
+            <div id="dropzone" role="button" tabindex="0" class="group relative border-2 border-dashed border-zinc-800 hover:border-[#6366f1]/80 bg-[#111114] hover:bg-[#16161b] rounded-3xl p-8 sm:p-10 text-center cursor-pointer transition-all duration-200">
+                <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-zinc-800/80 group-hover:bg-[#6366f1]/20 group-hover:scale-105 text-zinc-300 group-hover:text-[#6366f1] flex items-center justify-center transition-all duration-200 mb-4">
+                    <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"></path>
+                        <line x1="16" y1="5" x2="22" y2="5"></line>
+                        <line x1="19" y1="2" x2="19" y2="8"></line>
+                        <circle cx="9" cy="9" r="2"></circle>
+                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path>
+                    </svg>
                 </div>
-                <h2 class="text-base sm:text-lg font-semibold text-white">Arrastra tus fotos aquí o haz clic para explorar</h2>
+                <h2 class="text-base sm:text-lg font-semibold text-white">Arrastra tus fotos aquí, pega con Ctrl+V / Cmd+V o haz clic para explorar</h2>
                 <p class="text-xs sm:text-sm text-zinc-400 mt-1 max-w-md mx-auto">
-                    Soporta JPG, PNG, WEBP y HEIC. Se transfieren en calidad original directamente a tu dispositivo.
+                    Soporta imágenes desde galería, cámara o portapapeles. Se transfieren en calidad original directamente a tu dispositivo.
                 </p>
-                <div class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-800 group-hover:bg-indigo-600 text-xs sm:text-sm font-medium text-white transition-colors">
-                    <i data-lucide="upload" class="w-4 h-4"></i>
+                <button type="button" id="select-photos-btn" class="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366f1] hover:bg-[#4f46e5] active:scale-[0.98] text-xs sm:text-sm font-medium text-white shadow-lg shadow-[#6366f1]/25 transition-all">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
                     <span>Seleccionar fotos desde el dispositivo</span>
-                </div>
+                </button>
             </div>
         </section>
 
-        <!-- Barra de herramientas de selección (visible cuando hay fotos) -->
-        <section id="gallery-toolbar" class="hidden mt-8 mb-4 flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800/80 px-4 py-3 rounded-2xl">
-            <div class="flex items-center gap-3">
-                <span class="text-sm font-medium text-white">
-                    <span id="selected-count" class="text-indigo-400 font-bold">0</span> de <span id="total-count">0</span> seleccionadas
-                </span>
+        <!-- Barra de herramientas de selección -->
+        <section id="gallery-toolbar" class="hidden mt-6 mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#111114] border border-zinc-800/80 rounded-2xl px-4 py-3">
+            <div class="flex items-center gap-2 text-xs sm:text-sm text-zinc-300">
+                <span class="font-semibold text-white" id="selected-count">0</span>
+                <span>de</span>
+                <span class="font-semibold text-white" id="total-count">0</span>
+                <span>fotos seleccionadas</span>
             </div>
             <div class="flex items-center gap-2">
-                <button id="select-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition">
+                <button type="button" id="select-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition">
                     Seleccionar todas
                 </button>
-                <button id="deselect-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-800/60 hover:bg-zinc-800 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
-                    Deseleccionar todas
+                <button type="button" id="deselect-all-btn" class="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 text-xs font-medium transition">
+                    Deseleccionar
                 </button>
             </div>
         </section>
@@ -292,4 +313,1087 @@
                 </div>
 
                 <!-- Descargar también en este equipo -->
-                <button id="modal-direct-download-btn" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/60 flex items-center justify-center gap-2 transi
+                <button id="modal-direct-download-btn" class="w-full py-2.5 px-4 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700/60 flex items-center justify-center gap-2 transition">
+                    <i data-lucide="download" class="w-4 h-4 text-zinc-400"></i>
+                    <span>Descargar ahora en este dispositivo</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== NOTIFICACIÓN TOAST PERSONALIZADA ==================== -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LÓGICA DE TRANSFERENCIA DIRECTA P2P (PEERJS / WEBRTC) ==================== -->
+    <script>
+        // Inicializar iconos Lucide
+        lucide.createIcons();
+
+        // Configuración STUN de Google para atravesar redes móviles 4G/5G y Wi-Fi distintos
+        const PEER_CONFIG = {
+            debug: 1,
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' }
+                ]
+            }
+        };
+
+        // Estado de la aplicación
+        let photos = []; // { id, name, size, type, dataUrl, selected, file }
+        let currentBatchPhotos = []; // Fotos activas en el modal del emisor o recibidas en el móvil
+        let hostPeer = null;
+        let hostPeerId = null;
+
+        // Elementos del DOM
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const selectPhotosBtn = document.getElementById('select-photos-btn');
+        const galleryGrid = document.getElementById('gallery-grid');
+        const galleryToolbar = document.getElementById('gallery-toolbar');
+        const emptyState = document.getElementById('empty-state');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const selectAllBtn = document.getElementById('select-all-btn');
+        const deselectAllBtn = document.getElementById('deselect-all-btn');
+        const selectedCountEl = document.getElementById('selected-count');
+        const totalCountEl = document.getElementById('total-count');
+        const floatingActionBar = document.getElementById('floating-action-bar');
+        const floatingBadge = document.getElementById('floating-badge');
+        const floatingSizeEst = document.getElementById('floating-size-est');
+        const directDownloadBtn = document.getElementById('direct-download-btn');
+        const directDownloadText = document.getElementById('direct-download-text');
+        const generateQrBtn = document.getElementById('generate-qr-btn');
+        const cloudStatusDot = document.getElementById('cloud-status-dot');
+        const cloudStatusText = document.getElementById('cloud-status-text');
+
+        // Modal QR
+        const qrModal = document.getElementById('qr-modal');
+        const closeQrModalBtn = document.getElementById('close-qr-modal-btn');
+        const qrUploadingState = document.getElementById('qr-uploading-state');
+        const qrUploadStatusText = document.getElementById('qr-upload-status-text');
+        const qrUploadProgress = document.getElementById('qr-upload-progress');
+        const qrReadyState = document.getElementById('qr-ready-state');
+        const qrcodeContainer = document.getElementById('qrcode-container');
+        const qrBadgeInfo = document.getElementById('qr-badge-info');
+        const p2pStatusDot = document.getElementById('p2p-status-dot');
+        const hostTransferProgressBox = document.getElementById('host-transfer-progress-box');
+        const hostTransferBar = document.getElementById('host-transfer-bar');
+        const qrModalActions = document.getElementById('qr-modal-actions');
+        const qrIncludedFilesList = document.getElementById('qr-included-files-list');
+        const shareUrlInput = document.getElementById('share-url-input');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const copyBtnText = document.getElementById('copy-btn-text');
+        const modalDirectDownloadBtn = document.getElementById('modal-direct-download-btn');
+        const downloadHtmlBtn = document.getElementById('download-html-btn');
+
+        let currentDownloadUrl = '';
+
+        // ==================== INICIALIZACIÓN PEER EMISOR (HOST) ====================
+        function initHostPeer() {
+            return new Promise((resolve, reject) => {
+                if (hostPeer && !hostPeer.destroyed && hostPeerId) {
+                    resolve(hostPeerId);
+                    return;
+                }
+
+                if (typeof Peer === 'undefined') {
+                    reject(new Error('No se pudo cargar la librería PeerJS.'));
+                    return;
+                }
+
+                cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                cloudStatusText.textContent = 'Conectando canal P2P...';
+
+                const peer = new Peer(PEER_CONFIG);
+                hostPeer = peer;
+
+                peer.on('open', (id) => {
+                    hostPeerId = id;
+                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    cloudStatusText.textContent = 'Canal P2P listo';
+                    resolve(id);
+                });
+
+                // Escuchar conexiones entrantes de celulares que escaneen el QR
+                peer.on('connection', (conn) => {
+                    handleIncomingMobileConnection(conn);
+                });
+
+                peer.on('disconnected', () => {
+                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    cloudStatusText.textContent = 'Reconectando P2P...';
+                    if (!peer.destroyed) {
+                        peer.reconnect();
+                    }
+                });
+
+                peer.on('error', (err) => {
+                    console.error('Error en Peer Emisor:', err);
+                    cloudStatusDot.className = 'w-2 h-2 rounded-full bg-red-400';
+                    cloudStatusText.textContent = 'Error de conexión P2P';
+                    reject(err);
+                });
+            });
+        }
+
+        // Maneja la transferencia binaria hacia el celular conectado
+        function handleIncomingMobileConnection(conn) {
+            updateHostModalStatus('connecting', 'Celular conectado, preparando envío...', 5);
+
+            const sendBatchToClient = async () => {
+                const batch = currentBatchPhotos.length > 0
+                    ? currentBatchPhotos
+                    : photos.filter(p => p.selected);
+
+                if (!batch || batch.length === 0) {
+                    conn.send({ type: 'error', message: 'El emisor no tiene fotos seleccionadas.' });
+                    return;
+                }
+
+                try {
+                    updateHostModalStatus('transferring', `Celular conectado, enviando ${batch.length} ${batch.length === 1 ? 'foto' : 'fotos'}...`, 10);
+
+                    // 1. Enviar metadatos iniciales
+                    const metaList = batch.map((p, i) => ({
+                        index: i,
+                        name: p.name || `foto_${i + 1}.jpg`,
+                        mime: p.type || (p.file && p.file.type) || 'image/jpeg',
+                        size: p.size || (p.file && p.file.size) || 0
+                    }));
+
+                    conn.send({
+                        type: 'meta',
+                        total: batch.length,
+                        files: metaList
+                    });
+
+                    // Pequeña pausa para asegurar que el receptor procese 'meta' primero
+                    await sleep(80);
+
+                    // 2. Enviar cada archivo como ArrayBuffer binario
+                    for (let i = 0; i < batch.length; i++) {
+                        const item = batch[i];
+                        const blob = item.file instanceof Blob ? item.file : dataUrlToBlob(item.dataUrl);
+                        const arrayBuffer = await blob.arrayBuffer();
+
+                        conn.send({
+                            type: 'file',
+                            index: i,
+                            name: metaList[i].name,
+                            mime: metaList[i].mime,
+                            size: arrayBuffer.byteLength,
+                            buffer: arrayBuffer
+                        });
+
+                        const pct = Math.round(((i + 1) / batch.length) * 100);
+                        updateHostModalStatus(
+                            'transferring',
+                            `Enviando foto ${i + 1} de ${batch.length} (${pct}%)...`,
+                            pct
+                        );
+
+                        // Esperar brevemente si el buffer de WebRTC está saturado
+                        await waitForDataChannelDrain(conn);
+                    }
+
+                    // 3. Señal de finalización
+                    conn.send({ type: 'complete', total: batch.length });
+                    updateHostModalStatus('done', '¡Fotos entregadas con éxito!', 100);
+                    showToast('¡Fotos enviadas al celular con éxito!', 'success');
+                } catch (err) {
+                    console.error('Error enviando archivos por WebRTC:', err);
+                    updateHostModalStatus('error', 'Error durante el envío. Intenta escanear de nuevo.', 0);
+                }
+            };
+
+            if (conn.open) {
+                sendBatchToClient();
+            } else {
+                conn.on('open', sendBatchToClient);
+            }
+
+            conn.on('data', (msg) => {
+                if (msg && msg.type === 'ack_complete') {
+                    updateHostModalStatus('done', '¡Fotos entregadas con éxito!', 100);
+                }
+            });
+
+            conn.on('error', (err) => {
+                console.error('Error en canal de datos con móvil:', err);
+            });
+        }
+
+        function waitForDataChannelDrain(conn) {
+            return new Promise((resolve) => {
+                const dc = conn.dataChannel;
+                if (!dc || dc.bufferedAmount < 1024 * 1024) {
+                    setTimeout(resolve, 35);
+                    return;
+                }
+                const check = setInterval(() => {
+                    if (!dc || dc.bufferedAmount < 256 * 1024) {
+                        clearInterval(check);
+                        resolve();
+                    }
+                }, 40);
+            });
+        }
+
+        function sleep(ms) {
+            return new Promise(r => setTimeout(r, ms));
+        }
+
+        function updateHostModalStatus(state, text, progressPct = 0) {
+            qrBadgeInfo.textContent = text;
+
+            if (state === 'waiting') {
+                p2pStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse';
+                qrBadgeInfo.className = 'text-indigo-300';
+                hostTransferProgressBox.classList.add('hidden');
+            } else if (state === 'connecting' || state === 'transferring') {
+                p2pStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
+                qrBadgeInfo.className = 'text-amber-300';
+                hostTransferProgressBox.classList.remove('hidden');
+                hostTransferBar.className = 'h-full bg-indigo-500 transition-all duration-200';
+                hostTransferBar.style.width = `${progressPct}%`;
+            } else if (state === 'done') {
+                p2pStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                qrBadgeInfo.className = 'text-emerald-400 font-semibold';
+                hostTransferProgressBox.classList.remove('hidden');
+                hostTransferBar.className = 'h-full bg-emerald-500 transition-all duration-200';
+                hostTransferBar.style.width = '100%';
+            } else if (state === 'error') {
+                p2pStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-400';
+                qrBadgeInfo.className = 'text-red-400';
+            }
+        }
+
+        // ==================== FLUJO DE RECEPCIÓN EN EL CELULAR (?peer=ID) ====================
+        function getTargetPeerIdFromUrl() {
+            const searchParams = new URLSearchParams(window.location.search);
+            const fromSearch = searchParams.get('peer');
+            if (fromSearch) return fromSearch.trim();
+
+            const hash = window.location.hash || '';
+            if (hash.includes('peer=')) {
+                const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+                const fromHash = hashParams.get('peer');
+                if (fromHash) return fromHash.trim();
+            }
+            return null;
+        }
+
+        async function checkIncomingQrSession() {
+            const targetPeerId = getTargetPeerIdFromUrl();
+            if (!targetPeerId) return false;
+
+            // Cambiar a interfaz móvil de recepción
+            document.getElementById('main-uploader-view').classList.add('hidden');
+            const mobileView = document.getElementById('mobile-receiver-view');
+            mobileView.classList.remove('hidden');
+            mobileView.classList.add('flex');
+
+            const mobileLoading = document.getElementById('mobile-loading');
+            const mobileLoadingTitle = document.getElementById('mobile-loading-title');
+            const mobileLoadingSubtitle = document.getElementById('mobile-loading-subtitle');
+            const mobileProgressWrapper = document.getElementById('mobile-progress-wrapper');
+            const mobileProgressBar = document.getElementById('mobile-progress-bar');
+            const mobileProgressText = document.getElementById('mobile-progress-text');
+            const mobileError = document.getElementById('mobile-error');
+            const mobileGalleryWrapper = document.getElementById('mobile-gallery-wrapper');
+            const mobilePhotosList = document.getElementById('mobile-photos-list');
+            const mobilePhotoCount = document.getElementById('mobile-photo-count');
+            const mobileZipContainer = document.getElementById('mobile-zip-container');
+
+            let expectedTotal = 0;
+            const receivedFiles = [];
+            let connectionTimeout = null;
+            let transferCompleted = false;
+
+            const showMobileFailure = (msg) => {
+                if (transferCompleted) return;
+                clearTimeout(connectionTimeout);
+                mobileLoading.classList.add('hidden');
+                mobileError.classList.remove('hidden');
+                mobileError.classList.add('flex');
+                mobilePhotoCount.textContent = 'Sin conexión';
+                document.getElementById('mobile-error-msg').textContent = msg;
+            };
+
+            try {
+                if (typeof Peer === 'undefined') {
+                    throw new Error('No se pudo cargar el módulo de conexión directa.');
+                }
+
+                const clientPeer = new Peer(PEER_CONFIG);
+
+                connectionTimeout = setTimeout(() => {
+                    if (!transferCompleted && receivedFiles.length === 0) {
+                        showMobileFailure('Tiempo de espera agotado. Verifica que la pantalla con el QR siga abierta y ambos tengan internet.');
+                    }
+                }, 22000);
+
+                clientPeer.on('open', () => {
+                    mobileLoadingTitle.textContent = 'Conectando con el emisor...';
+                    mobileLoadingSubtitle.textContent = 'Solicitando fotos directamente';
+
+                    const conn = clientPeer.connect(targetPeerId, {
+                        reliable: true,
+                        serialization: 'binary'
+                    });
+
+                    conn.on('open', () => {
+                        mobileLoadingTitle.textContent = '¡Conectado! Recibiendo fotos...';
+                        mobileLoadingSubtitle.textContent = 'Descargando en calidad original';
+                        mobileProgressWrapper.classList.remove('hidden');
+                    });
+
+                    conn.on('data', (data) => {
+                        if (!data || typeof data !== 'object') return;
+
+                        if (data.type === 'error') {
+                            showMobileFailure(data.message || 'El emisor canceló el envío.');
+                            return;
+                        }
+
+                        if (data.type === 'meta') {
+                            expectedTotal = data.total || (data.files ? data.files.length : 0);
+                            mobilePhotoCount.textContent = `Recibiendo ${expectedTotal}...`;
+                            mobileLoadingTitle.textContent = `Recibiendo ${expectedTotal} ${expectedTotal === 1 ? 'foto' : 'fotos'}...`;
+                            return;
+                        }
+
+                        if (data.type === 'file') {
+                            const mime = data.mime || 'image/jpeg';
+                            const blob = data.buffer instanceof Blob
+                                ? data.buffer
+                                : new Blob([data.buffer], { type: mime });
+                            const objectUrl = URL.createObjectURL(blob);
+
+                            receivedFiles.push({
+                                index: data.index,
+                                name: data.name || `foto_${receivedFiles.length + 1}.jpg`,
+                                mime,
+                                size: blob.size,
+                                blob,
+                                objectUrl
+                            });
+
+                            const totalRef = expectedTotal || receivedFiles.length;
+                            const pct = Math.min(100, Math.round((receivedFiles.length / totalRef) * 100));
+                            mobileProgressBar.style.width = `${pct}%`;
+                            mobileProgressText.textContent = `${receivedFiles.length} de ${totalRef} (${pct}%)`;
+                            return;
+                        }
+
+                        if (data.type === 'complete') {
+                            transferCompleted = true;
+                            clearTimeout(connectionTimeout);
+                            try { conn.send({ type: 'ack_complete' }); } catch (e) {}
+
+                            renderReceivedPhotosOnMobile(
+                                receivedFiles,
+                                mobileLoading,
+                                mobileGalleryWrapper,
+                                mobilePhotosList,
+                                mobilePhotoCount,
+                                mobileZipContainer
+                            );
+                        }
+                    });
+
+                    conn.on('close', () => {
+                        if (!transferCompleted && receivedFiles.length > 0) {
+                            transferCompleted = true;
+                            clearTimeout(connectionTimeout);
+                            renderReceivedPhotosOnMobile(
+                                receivedFiles,
+                                mobileLoading,
+                                mobileGalleryWrapper,
+                                mobilePhotosList,
+                                mobilePhotoCount,
+                                mobileZipContainer
+                            );
+                        } else if (!transferCompleted) {
+                            showMobileFailure('La conexión con el emisor se cerró antes de completar el envío.');
+                        }
+                    });
+
+                    conn.on('error', (err) => {
+                        console.error('Error en conexión cliente P2P:', err);
+                        showMobileFailure('No se pudo establecer el túnel directo con el emisor.');
+                    });
+                });
+
+                clientPeer.on('error', (err) => {
+                    console.error('Error PeerJS móvil:', err);
+                    if (err && err.type === 'peer-unavailable') {
+                        showMobileFailure('El código QR ya no está activo porque se cerró la pantalla del emisor.');
+                    } else {
+                        showMobileFailure('Error de red al conectar con el emisor.');
+                    }
+                });
+
+            } catch (error) {
+                showMobileFailure(error.message || 'Error inesperado al iniciar recepción.');
+            }
+
+            return true;
+        }
+
+        function renderReceivedPhotosOnMobile(
+            receivedFiles,
+            mobileLoading,
+            mobileGalleryWrapper,
+            mobilePhotosList,
+            mobilePhotoCount,
+            mobileZipContainer
+        ) {
+            if (!receivedFiles || receivedFiles.length === 0) return;
+
+            receivedFiles.sort((a, b) => a.index - b.index);
+            currentBatchPhotos = receivedFiles;
+
+            mobileLoading.classList.add('hidden');
+            mobileGalleryWrapper.classList.remove('hidden');
+            mobilePhotoCount.textContent = `${receivedFiles.length} ${receivedFiles.length === 1 ? 'foto' : 'fotos'}`;
+
+            const supportsNativeShare = typeof navigator !== 'undefined'
+                && typeof navigator.share === 'function'
+                && typeof navigator.canShare === 'function';
+
+            mobilePhotosList.innerHTML = '';
+
+            receivedFiles.forEach((photo, index) => {
+                const fileObj = new File([photo.blob], photo.name, { type: photo.mime });
+                const canShareThisFile = supportsNativeShare && navigator.canShare({ files: [fileObj] });
+
+                const card = document.createElement('div');
+                card.className = 'bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden shadow-xl';
+                card.innerHTML = `
+                    <div class="relative bg-zinc-950 flex items-center justify-center min-h-[200px] max-h-[65vh] overflow-hidden">
+                        <img src="${photo.objectUrl}" alt="${escapeHtml(photo.name)}" class="w-full h-auto object-contain max-h-[65vh]">
+                    </div>
+                    <div class="p-4 space-y-2.5 bg-zinc-900">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-sm font-medium text-white truncate">${escapeHtml(photo.name)}</p>
+                            <span class="text-xs text-zinc-500 shrink-0">${formatBytes(photo.size)}</span>
+                        </div>
+                        <a href="${photo.objectUrl}" download="${escapeHtml(photo.name)}" data-idx="${index}" class="mobile-direct-blob-link w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                            <span>Guardar foto</span>
+                        </a>
+                        ${canShareThisFile ? `
+                        <button type="button" data-share-idx="${index}" class="mobile-native-share-btn w-full py-3 px-4 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-100 text-xs sm:text-sm font-medium border border-zinc-700/70 flex items-center justify-center gap-2 transition">
+                            <i data-lucide="share" class="w-4 h-4 text-indigo-400"></i>
+                            <span>Guardar en Galería / Compartir</span>
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+                mobilePhotosList.appendChild(card);
+            });
+
+            lucide.createIcons();
+
+            // Evento compartir nativo (iOS / Android para guardar directo en Fotos/Galería)
+            document.querySelectorAll('.mobile-native-share-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const idx = parseInt(e.currentTarget.getAttribute('data-share-idx'));
+                    const item = receivedFiles[idx];
+                    if (!item) return;
+                    try {
+                        const fileObj = new File([item.blob], item.name, { type: item.mime });
+                        await navigator.share({
+                            files: [fileObj],
+                            title: item.name
+                        });
+                    } catch (err) {
+                        if (err && err.name !== 'AbortError') {
+                            saveBlobWithFallback(item.blob, item.name);
+                        }
+                    }
+                });
+            });
+
+            // Descarga automática inmediata si se recibió 1 sola foto
+            if (receivedFiles.length === 1) {
+                const single = receivedFiles[0];
+                setTimeout(() => {
+                    saveBlobWithFallback(single.blob, single.name);
+                    showToast(`Descargando "${single.name}"...`, 'success');
+                }, 350);
+            } else if (receivedFiles.length > 1) {
+                mobileZipContainer.classList.remove('hidden');
+                document.getElementById('mobile-download-all-btn').addEventListener('click', () => {
+                    downloadLocalBlobsAsZip(receivedFiles);
+                });
+            }
+        }
+
+        // ==================== UTILIDADES DE NOTIFICACIÓN Y FORMATO ====================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-zinc-900 border-emerald-500/40 text-emerald-300',
+                error: 'bg-zinc-900 border-red-500/40 text-red-300',
+                info: 'bg-zinc-900 border-indigo-500/40 text-indigo-200'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 translate-x-full opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-x-full', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==================== MANEJO DE SUBIDA DE ARCHIVOS ====================
+        function isImageCandidate(file) {
+            if (!file) return false;
+            if (file.type && file.type.startsWith('image/')) return true;
+            // Respaldo para archivos sin MIME explícito en Android o portapapeles
+            return /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i.test(file.name || '');
+        }
+
+        async function handleFiles(fileList) {
+            if (!fileList || fileList.length === 0) return;
+            const validFiles = Array.from(fileList).filter(isImageCandidate);
+            
+            if (validFiles.length === 0) {
+                showToast('Por favor selecciona o pega archivos de imagen válidos.', 'error');
+                return;
+            }
+
+            let addedCount = 0;
+            for (const file of validFiles) {
+                try {
+                    const dataUrl = await readFileAsDataURL(file);
+                    const id = 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+                    
+                    photos.push({
+                        id,
+                        name: file.name || `imagen_${Date.now()}_${addedCount + 1}.png`,
+                        size: file.size || 0,
+                        type: file.type || 'image/jpeg',
+                        dataUrl,
+                        selected: true,
+                        file
+                    });
+                    addedCount++;
+                } catch (e) {
+                    console.error("Error leyendo archivo:", file.name, e);
+                }
+            }
+
+            if (addedCount > 0) {
+                renderGallery();
+                showToast(`${addedCount} ${addedCount === 1 ? 'foto añadida' : 'fotos añadidas'}`, 'success');
+            }
+        }
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ==================== RENDERIZADO DE GALERÍA Y SELECCIÓN ====================
+        function renderGallery() {
+            galleryGrid.innerHTML = '';
+
+            if (photos.length === 0) {
+                galleryToolbar.classList.add('hidden');
+                clearAllBtn.classList.add('hidden');
+                clearAllBtn.classList.remove('flex');
+                emptyState.classList.remove('hidden');
+                updateSelectionUI();
+                return;
+            }
+
+            galleryToolbar.classList.remove('hidden');
+            clearAllBtn.classList.remove('hidden');
+            clearAllBtn.classList.add('flex');
+            emptyState.classList.add('hidden');
+
+            photos.forEach(photo => {
+                const card = document.createElement('div');
+                card.className = `group relative aspect-square rounded-2xl overflow-hidden bg-zinc-900 border-2 cursor-pointer transition-all duration-200 select-none ${
+                    photo.selected 
+                        ? 'border-indigo-500 ring-4 ring-indigo-500/20 shadow-lg shadow-indigo-950/50' 
+                        : 'border-zinc-800/80 hover:border-zinc-700 opacity-80 hover:opacity-100'
+                }`;
+
+                card.innerHTML = `
+                    <img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105">
+                    
+                    <!-- Degradado superior e inferior para legibilidad -->
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 pointer-events-none"></div>
+
+                    <!-- Checkbox visual superior izquierdo -->
+                    <div class="absolute top-2.5 left-2.5 w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+                        photo.selected 
+                            ? 'bg-indigo-600 text-white shadow-md' 
+                            : 'bg-black/50 border border-white/30 text-transparent group-hover:border-white/70'
+                    }">
+                        <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                    </div>
+
+                    <!-- Botón eliminar foto individual -->
+                    <button type="button" data-remove-id="${photo.id}" title="Quitar foto" class="remove-photo-btn absolute top-2.5 right-2.5 w-7 h-7 rounded-lg bg-black/60 hover:bg-red-600 text-zinc-300 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+
+                    <!-- Nombre y tamaño en la base -->
+                    <div class="absolute bottom-2.5 inset-x-2.5 pointer-events-none">
+                        <p class="text-xs font-medium text-white truncate">${escapeHtml(photo.name)}</p>
+                        <p class="text-[10px] text-zinc-400">${formatBytes(photo.size)}</p>
+                    </div>
+                `;
+
+                // Alternar selección al hacer clic en la tarjeta
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('.remove-photo-btn')) return;
+                    photo.selected = !photo.selected;
+                    renderGallery();
+                });
+
+                galleryGrid.appendChild(card);
+            });
+
+            // Eventos para eliminar fotos individuales
+            document.querySelectorAll('.remove-photo-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idToRemove = btn.getAttribute('data-remove-id');
+                    photos = photos.filter(p => p.id !== idToRemove);
+                    renderGallery();
+                });
+            });
+
+            lucide.createIcons();
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            const selected = photos.filter(p => p.selected);
+            const totalSize = selected.reduce((acc, p) => acc + p.size, 0);
+
+            selectedCountEl.textContent = selected.length;
+            totalCountEl.textContent = photos.length;
+            floatingBadge.textContent = selected.length;
+            floatingSizeEst.textContent = `${formatBytes(totalSize)} seleccionados`;
+
+            if (selected.length > 0) {
+                floatingActionBar.classList.remove('translate-y-28', 'opacity-0', 'pointer-events-none');
+                directDownloadText.textContent = selected.length === 1 ? 'Descargar foto' : `Descargar ZIP (${selected.length})`;
+            } else {
+                floatingActionBar.classList.add('translate-y-28', 'opacity-0', 'pointer-events-none');
+            }
+        }
+
+        // ==================== DESCARGA DIRECTA Y CONVERSIÓN BLOB ====================
+        function dataUrlToBlob(dataUrl) {
+            const parts = dataUrl.split(',');
+            const mimeMatch = parts[0].match(/:(.*?);/);
+            const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+            const byteString = atob(parts[1]);
+            const ab = new ArrayBuffer(byteString.length);
+            const ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+                ia[i] = byteString.charCodeAt(i);
+            }
+            return new Blob([ab], { type: mime });
+        }
+
+        function saveBlobWithFallback(blob, filename) {
+            if (typeof saveAs === 'function') {
+                saveAs(blob, filename || 'foto_snapqr.jpg');
+                return;
+            }
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = filename || 'foto_snapqr.jpg';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+        }
+
+        function triggerSingleDownload(dataUrl, filename) {
+            try {
+                const blob = dataUrlToBlob(dataUrl);
+                saveBlobWithFallback(blob, filename);
+            } catch (e) {
+                const link = document.createElement('a');
+                link.href = dataUrl;
+                link.download = filename || 'foto_snapqr.jpg';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        async function downloadLocalBlobsAsZip(items) {
+            if (!items || items.length === 0) return;
+            try {
+                showToast(`Empaquetando ${items.length} fotos en ZIP...`, 'info');
+                const zip = new JSZip();
+                const usedNames = new Set();
+
+                items.forEach((item, i) => {
+                    let cleanName = item.name || `foto_${i + 1}.jpg`;
+                    if (usedNames.has(cleanName)) {
+                        const dotIdx = cleanName.lastIndexOf('.');
+                        cleanName = dotIdx !== -1
+                            ? `${cleanName.substring(0, dotIdx)}_${i + 1}${cleanName.substring(dotIdx)}`
+                            : `${cleanName}_${i + 1}`;
+                    }
+                    usedNames.add(cleanName);
+                    zip.file(cleanName, item.blob);
+                });
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                saveBlobWithFallback(zipBlob, `SnapQR_Fotos_${items.length}.zip`);
+                showToast(`¡ZIP descargado con ${items.length} fotos!`, 'success');
+            } catch (err) {
+                console.error('Error creando ZIP local:', err);
+                showToast('Error al crear el ZIP.', 'error');
+            }
+        }
+
+        async function downloadPhotosAsZip(itemsToDownload) {
+            if (!itemsToDownload || itemsToDownload.length === 0) return;
+
+            if (itemsToDownload.length === 1) {
+                const item = itemsToDownload[0];
+                if (item.blob instanceof Blob) {
+                    saveBlobWithFallback(item.blob, item.name);
+                } else if (item.file instanceof Blob) {
+                    saveBlobWithFallback(item.file, item.name);
+                } else {
+                    triggerSingleDownload(item.dataUrl, item.name);
+                }
+                showToast(`Descargando "${item.name}"...`, 'success');
+                return;
+            }
+
+            try {
+                showToast(`Empaquetando ${itemsToDownload.length} fotos en ZIP...`, 'info');
+                const zip = new JSZip();
+                const usedNames = new Set();
+
+                itemsToDownload.forEach((item, index) => {
+                    let cleanName = item.name || `foto_${index + 1}.jpg`;
+                    if (usedNames.has(cleanName)) {
+                        const dotIdx = cleanName.lastIndexOf('.');
+                        if (dotIdx !== -1) {
+                            cleanName = `${cleanName.substring(0, dotIdx)}_${index + 1}${cleanName.substring(dotIdx)}`;
+                        } else {
+                            cleanName = `${cleanName}_${index + 1}`;
+                        }
+                    }
+                    usedNames.add(cleanName);
+
+                    if (item.blob instanceof Blob) {
+                        zip.file(cleanName, item.blob);
+                    } else if (item.file instanceof Blob) {
+                        zip.file(cleanName, item.file);
+                    } else {
+                        const base64Data = item.dataUrl.split(',')[1];
+                        zip.file(cleanName, base64Data, { base64: true });
+                    }
+                });
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                saveBlobWithFallback(zipBlob, `SnapQR_Fotos_${itemsToDownload.length}.zip`);
+                showToast(`¡ZIP descargado con ${itemsToDownload.length} fotos!`, 'success');
+            } catch (err) {
+                console.error("Error generando ZIP:", err);
+                showToast('Error al generar el archivo ZIP.', 'error');
+            }
+        }
+
+        // ==================== GENERACIÓN DE CÓDIGO QR P2P ====================
+        async function openQrModalAndGenerate() {
+            const selected = photos.filter(p => p.selected);
+            if (selected.length === 0) {
+                showToast('Selecciona al menos una foto primero.', 'error');
+                return;
+            }
+
+            currentBatchPhotos = selected;
+
+            // Abrir modal en estado de preparación
+            qrModal.classList.remove('hidden');
+            qrModal.classList.add('flex');
+            qrUploadingState.classList.remove('hidden');
+            qrReadyState.classList.add('hidden');
+            qrModalActions.classList.add('hidden');
+            qrcodeContainer.innerHTML = '';
+
+            document.getElementById('modal-title').textContent = 
+                selected.length === 1 ? 'QR listo para 1 foto' : `QR listo para ${selected.length} fotos`;
+
+            try {
+                qrUploadStatusText.textContent = 'Preparando enlace P2P directo...';
+                qrUploadProgress.textContent = 'Estableciendo identificador único WebRTC';
+
+                const activePeerId = await initHostPeer();
+
+                const baseUrl = window.location.href.split('?')[0].split('#')[0];
+                const downloadUrl = `${baseUrl}?peer=${encodeURIComponent(activePeerId)}`;
+                currentDownloadUrl = downloadUrl;
+
+                // Llenar lista de archivos incluidos en el modal
+                qrIncludedFilesList.innerHTML = selected.map((entry, idx) => `
+                    <li class="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg bg-zinc-900/80">
+                        <span class="truncate text-zinc-200">${idx + 1}. ${escapeHtml(entry.name)}</span>
+                        <span class="text-[10px] text-zinc-400 shrink-0">${formatBytes(entry.size)}</span>
+                    </li>
+                `).join('');
+
+                // Mostrar QR grande, nítido y de alto contraste
+                qrUploadingState.classList.add('hidden');
+                qrReadyState.classList.remove('hidden');
+                qrReadyState.classList.add('flex');
+                qrModalActions.classList.remove('hidden');
+
+                updateHostModalStatus('waiting', 'Esperando conexión del celular...', 0);
+                shareUrlInput.value = downloadUrl;
+
+                new QRCode(qrcodeContainer, {
+                    text: downloadUrl,
+                    width: 240,
+                    height: 240,
+                    colorDark: "#0a0a0c",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+
+            } catch (error) {
+                console.error("Error generando QR P2P:", error);
+                qrUploadingState.classList.add('hidden');
+                showToast('No se pudo iniciar el canal P2P. Verifica tu conexión a internet.', 'error');
+                closeQrModal();
+            }
+        }
+
+        function closeQrModal() {
+            qrModal.classList.add('hidden');
+            qrModal.classList.remove('flex');
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        function openDeviceFilePicker(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            if (!fileInput) return;
+            fileInput.value = '';
+            if (typeof fileInput.showPicker === 'function') {
+                try {
+                    fileInput.showPicker();
+                    return;
+                } catch (_) {
+                    // Fallback estándar a click() en Android Chrome y navegadores móviles
+                }
+            }
+            fileInput.click();
+        }
+
+        // Dropzone clics, tap y teclado
+        dropzone.addEventListener('click', (e) => {
+            openDeviceFilePicker(e);
+        });
+        if (selectPhotosBtn) {
+            selectPhotosBtn.addEventListener('click', (e) => {
+                openDeviceFilePicker(e);
+            });
+        }
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                openDeviceFilePicker(e);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleFiles(e.target.files);
+                fileInput.value = '';
+            }
+        });
+
+        // Pegar imágenes desde el portapapeles con Ctrl+V / Cmd+V
+        window.addEventListener('paste', (e) => {
+            const clipboardData = e.clipboardData || window.clipboardData;
+            if (!clipboardData) return;
+
+            const pastedFiles = [];
+            if (clipboardData.items && clipboardData.items.length > 0) {
+                for (let i = 0; i < clipboardData.items.length; i++) {
+                    const item = clipboardData.items[i];
+                    if (item.kind === 'file') {
+                        const f = item.getAsFile();
+                        if (f && isImageCandidate(f)) {
+                            pastedFiles.push(f);
+                        }
+                    }
+                }
+            } else if (clipboardData.files && clipboardData.files.length > 0) {
+                for (let i = 0; i < clipboardData.files.length; i++) {
+                    if (isImageCandidate(clipboardData.files[i])) {
+                        pastedFiles.push(clipboardData.files[i]);
+                    }
+                }
+            }
+
+            if (pastedFiles.length > 0) {
+                e.preventDefault();
+                handleFiles(pastedFiles);
+            }
+        });
+
+        // Drag & Drop
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add('border-[#6366f1]', 'bg-[#6366f1]/10');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove('border-[#6366f1]', 'bg-[#6366f1]/10');
+            });
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            if (dt && dt.files && dt.files.length > 0) {
+                handleFiles(dt.files);
+            }
+        });
+
+        // Seleccionar todas y Deseleccionar todas
+        selectAllBtn.addEventListener('click', () => {
+            photos.forEach(p => p.selected = true);
+            renderGallery();
+        });
+
+        deselectAllBtn.addEventListener('click', () => {
+            photos.forEach(p => p.selected = false);
+            renderGallery();
+        });
+
+        // Limpiar todo
+        clearAllBtn.addEventListener('click', () => {
+            photos = [];
+            renderGallery();
+            showToast('Galería limpiada', 'info');
+        });
+
+        // Descarga directa desde barra flotante
+        directDownloadBtn.addEventListener('click', () => {
+            const selected = photos.filter(p => p.selected);
+            downloadPhotosAsZip(selected);
+        });
+
+        // Abrir modal QR
+        generateQrBtn.addEventListener('click', openQrModalAndGenerate);
+
+        // Cerrar modal QR
+        closeQrModalBtn.addEventListener('click', closeQrModal);
+        qrModal.addEventListener('click', (e) => {
+            if (e.target === qrModal) closeQrModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !qrModal.classList.contains('hidden')) {
+                closeQrModal();
+            }
+        });
+
+        // Descarga directa dentro del modal QR
+        modalDirectDownloadBtn.addEventListener('click', () => {
+            downloadPhotosAsZip(currentBatchPhotos);
+        });
+
+        // Descargar el archivo HTML completo listo para GitHub Pages
+        downloadHtmlBtn.addEventListener('click', () => {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            saveBlobWithFallback(blob, 'index.html');
+            showToast('Archivo index.html descargado. Súbelo a GitHub Pages.', 'success');
+        });
+
+        // Copiar enlace al portapapeles
+        copyLinkBtn.addEventListener('click', () => {
+            shareUrlInput.select();
+            shareUrlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                copyBtnText.textContent = '¡Copiado!';
+                showToast('Enlace copiado al portapapeles', 'success');
+                setTimeout(() => {
+                    copyBtnText.textContent = 'Copiar';
+                }, 2000);
+            } catch (err) {
+                showToast('No se pudo copiar automáticamente', 'error');
+            }
+        });
+
+        // ==================== ARRANQUE DE LA APLICACIÓN ====================
+        window.addEventListener('DOMContentLoaded', async () => {
+            const isMobileReceiver = await checkIncomingQrSession();
+            if (!isMobileReceiver) {
+                initHostPeer().catch(() => {});
+            }
+        });
+    </script>
+</body>
+</html>
